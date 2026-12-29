@@ -1,0 +1,2 @@
+# Let websites use the cameras through PipeWire (gru-scarlet cameras do not work without it)
+export CHROMIUM_FLAGS="$CHROMIUM_FLAGS --enable-features=WebRtcPipeWireCamera"

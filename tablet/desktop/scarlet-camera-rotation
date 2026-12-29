@@ -1,0 +1,59 @@
+#!/usr/bin/python3
+"""Tell PipeWire's camera plugin how the tablet is held.
+
+Reads the orientation sensor through iio-sensor-proxy and writes 0, 90, 180 or
+270 to $XDG_RUNTIME_DIR/camera-device-rotation: how far the tablet is turned
+clockwise from landscape, the position in which the cameras are upright.
+Works the same on X11 and Wayland and does not depend on the screen rotation.
+"""
+import os
+import signal
+import sys
+
+from gi.repository import Gio, GLib
+
+NAME, PATH = "net.hadess.SensorProxy", "/net/hadess/SensorProxy"
+
+# Which edge the sensor says is up -> clockwise turn from landscape.
+# "normal" is portrait on these tablets; landscape is "left-up".
+TURN = {"left-up": 0, "bottom-up": 90, "right-up": 180, "normal": 270}
+
+target = os.path.join(os.environ["XDG_RUNTIME_DIR"], "camera-device-rotation")
+proxy = None
+
+
+def update(*_):
+    value = proxy.get_cached_property("AccelerometerOrientation") if proxy else None
+    turn = TURN.get(value.unpack() if value else None)
+    if turn is None:       # lying flat, or no reading yet: keep the last value
+        return
+    with open(target + ".new", "w") as f:
+        f.write(f"{turn}\n")
+    os.replace(target + ".new", target)   # readers never see a half-written file
+
+
+def appeared(bus, name, owner):
+    global proxy
+    try:
+        proxy = Gio.DBusProxy.new_sync(bus, Gio.DBusProxyFlags.NONE, None, NAME, PATH, NAME, None)
+        proxy.connect("g-properties-changed", update)
+        proxy.call_sync("ClaimAccelerometer", None, Gio.DBusCallFlags.NONE, -1, None)
+    except GLib.Error as e:
+        print(f"Cannot use the orientation sensor: {e.message}", file=sys.stderr)
+        return
+    update()
+
+
+def vanished(bus, name):
+    global proxy
+    proxy = None
+
+
+loop = GLib.MainLoop()
+for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, loop.quit)
+# Start again by itself whenever the sensor service restarts
+Gio.bus_watch_name(Gio.BusType.SYSTEM, NAME, Gio.BusNameWatcherFlags.AUTO_START, appeared, vanished)
+loop.run()
+if os.path.exists(target):
+    os.remove(target)

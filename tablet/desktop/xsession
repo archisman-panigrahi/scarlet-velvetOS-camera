@@ -1,0 +1,7 @@
+# The hardware JPEG encoder (v4l2jpegenc) crashes GStreamer 1.26 when a photo is saved,
+# which closes camera apps such as Snapshot. Use the software encoder instead.
+case "${GST_PLUGIN_FEATURE_RANK:-}" in
+  *v4l2jpegenc*) ;;
+  *) GST_PLUGIN_FEATURE_RANK="${GST_PLUGIN_FEATURE_RANK:+$GST_PLUGIN_FEATURE_RANK,}v4l2jpegenc:NONE" ;;
+esac
+export GST_PLUGIN_FEATURE_RANK
