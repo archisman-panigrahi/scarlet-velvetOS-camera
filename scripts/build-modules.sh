@@ -30,9 +30,10 @@ kver=$1 work=$top/build/modules-$1 src=$top/build/src/${2%.tar.xz}
 patched=$(sed -n 's,^+++ b/,,p' "$top"/patches/linux/*.patch | sort -u)
 if [ ! -e "$src/.pristine/done" ]; then            # unpack once, keep originals of the patched files
   mkdir -p "$src" && tar -xf "$top/build/dl/$2" -C "$src" --strip-components=1
-  (cd "$src" && mkdir -p .pristine && cp --parents $patched .pristine/ && touch .pristine/done)
+  mkdir -p "$src/.pristine" && touch "$src/.pristine/done"
 fi
 cd "$src"
+for f in $patched; do [ -e ".pristine/$f" ] || cp --parents "$f" .pristine/; done
 cp -r .pristine/. ./
 for p in "$top"/patches/linux/*.patch; do echo "patch: $(basename "$p")"; patch -s -p1 < "$p"; done
 export ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- KBUILD_BUILD_USER=scarlet KBUILD_BUILD_HOST=camera

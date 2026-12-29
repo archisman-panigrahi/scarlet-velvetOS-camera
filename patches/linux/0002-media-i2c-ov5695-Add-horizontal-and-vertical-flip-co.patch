@@ -1,7 +1,7 @@
 From daaa0d95c560053aca4e3ed13421a260b7977ba2 Mon Sep 17 00:00:00 2001
 From: Archisman Panigrahi <apandada1@gmail.com>
 Date: Tue, 29 Dec 2026 01:50:07 -0500
-Subject: [PATCH 2/4] media: i2c: ov5695: Add horizontal and vertical flip
+Subject: [PATCH 2/5] media: i2c: ov5695: Add horizontal and vertical flip
  controls
 
 Let userspace mirror and flip the image, so that libcamera can correct a

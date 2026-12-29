@@ -1,7 +1,7 @@
 From c8d19d4d969e8173de9a8043795a0d61a80d07e8 Mon Sep 17 00:00:00 2001
 From: Archisman Panigrahi <apandada1@gmail.com>
 Date: Tue, 29 Dec 2026 01:50:07 -0500
-Subject: [PATCH 4/4] arm64: dts: rockchip: scarlet: Describe camera location
+Subject: [PATCH 4/5] arm64: dts: rockchip: scarlet: Describe camera location
  and rotation
 
 Tell userspace which camera faces the user and that the rear camera is

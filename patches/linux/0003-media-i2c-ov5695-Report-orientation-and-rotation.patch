@@ -1,7 +1,7 @@
 From 3b4f8be4bbb20dcbecb87dccd1fd37a3d9bf7b0f Mon Sep 17 00:00:00 2001
 From: Archisman Panigrahi <apandada1@gmail.com>
 Date: Tue, 29 Dec 2026 01:50:07 -0500
-Subject: [PATCH 3/4] media: i2c: ov5695: Report orientation and rotation
+Subject: [PATCH 3/5] media: i2c: ov5695: Report orientation and rotation
 
 Expose the 'orientation' and 'rotation' firmware properties as controls, as
 other sensor drivers do. libcamera uses them to tell front and rear cameras

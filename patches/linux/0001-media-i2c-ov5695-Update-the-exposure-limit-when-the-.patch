@@ -1,7 +1,7 @@
 From 62a686fc42c70866dd21370ff59168e9a5a5dcac Mon Sep 17 00:00:00 2001
 From: Archisman Panigrahi <apandada1@gmail.com>
 Date: Tue, 29 Dec 2026 01:50:07 -0500
-Subject: [PATCH 1/4] media: i2c: ov5695: Update the exposure limit when the
+Subject: [PATCH 1/5] media: i2c: ov5695: Update the exposure limit when the
  mode changes
 
 Selecting a smaller mode left the exposure limit of the previous mode in
