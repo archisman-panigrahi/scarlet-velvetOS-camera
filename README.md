@@ -210,6 +210,7 @@ With the [kernel patches](patches/linux) added as well, users would only need th
 | `tablet/` | Files for the tablet: driver installer, browser and photo settings, rotation program |
 | `tools/` | Test programs used during development |
 | `docs/PLAN.md` | Findings, test results and open points |
+| `docs/sending-to-pipewire.md`, `docs/sending-to-libcamera.md` | How the changes could be offered to those projects, and their rules on AI |
 
 ## Credits and licence
 

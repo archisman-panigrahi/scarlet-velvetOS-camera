@@ -61,20 +61,15 @@ Test tablet: ASUS Chromebook Tablet CT100 (HWID `DUMO`, scarlet sku0), kernel 6.
 - [ ] Modules on 6.18.66-stb-cbg+ (they build, and all symbols they need exist in that kernel)
 - [ ] The device tree patch on a tablet (it compiles for dumo, inx and kd; the helper module covers it until then)
 - [ ] Acer Chromebook Tab 10 (dru)
+- [ ] The gain step 1/16 by measurement, and test patterns 2 to 4 of the rear sensor
 
 ## Next steps
 
 - [ ] Offer `patches/velvetos` and `patches/linux` to hexdump0815's kernel repository
 - [ ] Link the guide from imagebuilder's `systems/chromebook_gru/readme.md` and issue #391
 - [ ] Report the `jifmux` crash to GStreamer
-- [ ] PipeWire: offer the rotation idea in their open issue
-  [#5130](https://gitlab.freedesktop.org/pipewire/pipewire/-/issues/5130) before sending code. The patch here reads a private
-  file for every frame, which is fine for one tablet but not an interface for everyone. Ask first how they would like to
-  receive the rotation (for example as a property of the camera node). Their rules
-  ([AGENTS.md](https://gitlab.freedesktop.org/pipewire/pipewire/-/blob/master/AGENTS.md)) allow AI-written commits, but a
-  person must understand them, open the merge request, and write every issue text, comment and reply without AI. They do not
-  want "Co-authored-by" lines. The patch here is for 1.4.2 and has to be redone for their current code. Watch the direction of the tag: their documentation says counter-clockwise, all apps use clockwise
-  ([#5594](https://gitlab.freedesktop.org/pipewire/pipewire/-/issues/5594)).
+- [ ] PipeWire: propose the rotation change, see [sending-to-pipewire.md](sending-to-pipewire.md)
+- [ ] libcamera: rear camera support, see [sending-to-libcamera.md](sending-to-libcamera.md)
 - [ ] Better colours: measure lens shading and colour profiles for both sensors with libcamera's tuning tool
 - [ ] Publish the archives in `dist/` as a release
 
