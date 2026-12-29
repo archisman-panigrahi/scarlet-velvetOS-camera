@@ -2,7 +2,7 @@
 
 User instructions are in the [README](../README.md). This file is for people working on the project.
 
-Test tablets, both with Xfce on X11:
+Test tablets, both with Xfce on X11 (the Acer later also with GNOME on Wayland):
 
 | | ASUS Chromebook Tablet CT100 | Acer Chromebook Tab 10 |
 |---|---|---|
@@ -22,6 +22,13 @@ Test tablets, both with Xfce on X11:
   and a sensor cannot amplify less than 1x. The 2023 patch used 1/128.
 - The rear sensor is mounted upside down. Registers 0x3820 and 0x373d flip it like on the ov5675, keeping the Bayer order.
 - The ov5695 driver kept the exposure limit of the previous mode, so libcamera asked for 33 ms in 17 ms frames. Fixed.
+- The RK3399 image processor skips blocks of the colour planes at the start of some memory pages when it writes them in bursts
+  of 64 and the planes are not aligned. Browsers showed it as short green lines at 1600x900 (I420). Same places in every
+  frame, both cameras, also without PipeWire. The sensors' raw pictures are clean. Kernel patch 0005 sets the burst length to 16.
+  With 32 some sizes still fail. With 16 only 1400x1050 and 854x480 keep a few gaps of 16 to 24 bytes, because their colour
+  lines are not a multiple of 16 bytes long. `tools/check-picture-gaps.py` finds such gaps.
+- Two login sessions of the same user run two copies of `scarlet-camera-rotation`. Until desktop package 1.3 they shared one
+  temporary file, which gave errors in the log, and the copy that ended first removed the rotation value of the other.
 - After replacing libcamera, `pipewire` has to be restarted as well as `wireplumber`: every build signs its modules with
   a new key, and the running service still holds the old one.
 - Firefox ESR and Chromium only look at V4L2 devices unless their PipeWire setting is on, and then report "no camera".
@@ -65,9 +72,13 @@ Test tablets, both with Xfce on X11:
 | Orientation sensor program | Reports landscape correctly, survives a restart of iio-sensor-proxy |
 | `scarlet-camera-rotation on`, `off`, `status` | Work while a camera runs; the setting survives restarts |
 | README install steps | Work |
+| Picture gaps before kernel patch 0005, 10 sizes in I420 and NV12 | The same ones as on the Acer |
+| Picture gaps with it, both cameras | Clean except 1400x1050 and 854x480, as on the Acer |
+| Speed with it: 2592x1944 rear, 1600x1200 front, three formats, 150 frames each | 30 fps. Rear YUYV loses 2 or 3 frames in some runs; it also did with the previous driver |
+| Desktop package 1.3 | Installs over 1.1; both cameras listed; `on` and `off` work |
 
-The table was made with desktop package 1.0 and 1.1. Package 1.2 has the same rotation code in a new form; for Debian 13 it is
-built but was not installed on the ASUS yet.
+The table was made with desktop package 1.0 and 1.1. Later packages have the same rotation code in a new form; the four
+positions were not simulated again on the ASUS with it.
 
 ## Tested on the Acer (scarlet)
 
@@ -81,15 +92,18 @@ built but was not installed on the ASUS yet.
 | Snapshot's video sink and camerabin | Live view turns; photos get the matching EXIF orientation |
 | Orientation sensor | Agrees with the screen in landscape (`left-up`) |
 | Drivers unloaded, then loaded by udev as at boot | Works |
+| Reboot, after an `apt` upgrade | Both cameras come up by themselves, patched packages still in place |
+| Picture gaps before kernel patch 0005 | 1600x900, 1440x900, 960x540, 800x600, 400x240 (I420), 1400x1050 and 854x480 (all but YUY2) |
+| Picture gaps with it: 29 sizes front, 14 rear, in I420, NV12 and YUY2 | Clean except 1400x1050 and 854x480, which keep 3 to 6 tiny ones |
+| Speed with it: 2592x1944 rear, 1600x1200 front, three formats, 150 frames each | 30 fps, none dropped |
+| Firefox ESR in GNOME on Wayland | Both cameras, 30 fps; picture turns the right way in all four simulated positions |
 
 ## Not tested yet
 
-- [ ] Acer: reboot, picture upright by eye, turning by hand, photo in Snapshot itself, Chromium
-- [ ] ASUS: desktop package 1.2
-
+- [ ] Acer: picture upright by eye, turning by hand, photo in Snapshot itself, Chromium
 - [ ] Recording videos in Snapshot
 - [ ] A real video call
-- [ ] Wayland desktops
+- [ ] Wayland desktops other than GNOME, and camera apps on Wayland
 - [ ] Modules on 6.18.66-stb-cbg+ (they build, and all symbols they need exist in that kernel)
 - [ ] The device tree patch on a tablet (it compiles for dumo, inx and kd; the helper module covers it until then)
 - [ ] The gain step 1/16 by measurement, and test patterns 2 to 4 of the rear sensor

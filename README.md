@@ -5,7 +5,7 @@ This makes the front and rear cameras work on the two RK3399 Chromebook tablets 
 | Tablet | Code name | Status |
 |---|---|---|
 | ASUS Chromebook Tablet CT100 | dumo | Both cameras work, confirmed in daily use: Snapshot, photos, Firefox, Chromium, turning the tablet, reboot. |
-| Acer Chromebook Tab 10 | dru, scarlet | Both cameras work in our tests: Firefox, photos, all four positions (simulated). A reboot and a look by eye are still to come. |
+| Acer Chromebook Tab 10 | dru, scarlet | Both cameras work, also after a reboot: Firefox, photos, all four positions (simulated). A look at turning and photos by eye is still to come. |
 
 You do **not** need a new kernel and nothing is flashed. You add five small driver files to the kernel you
 already have, and install a patched `libcamera`.
@@ -19,7 +19,7 @@ has its own libcamera and PipeWire.
 | PipeWire | 1.4.2-1 | 1.6.12-1+b2 |
 | Tested on | ASUS, kernel 6.12.12-stb-cbg+ | Acer, kernel 6.18.26-stb-cbg+ |
 
-Both tests used Xfce on X11.
+Both tests used Xfce on X11. Firefox was also tested in GNOME on Wayland on the Acer.
 
 ## Is this for my tablet?
 
@@ -46,8 +46,8 @@ cat /etc/debian_version                                          # 13.x, or fork
 You need three archives:
 
 - `scarlet-camera-modules-<your kernel>.tar.gz`
-- for Debian 13: `libcamera-debs-0.4.0-7+scarlet1.tar.gz` and `scarlet-camera-desktop-1.2-trixie.tar.gz`
-- for Debian 14: `libcamera-debs-0.8.0-4+scarlet1.tar.gz` and `scarlet-camera-desktop-1.2-forky.tar.gz`
+- for Debian 13: `libcamera-debs-0.4.0-7+scarlet1.tar.gz` and `scarlet-camera-desktop-1.3-trixie.tar.gz`
+- for Debian 14: `libcamera-debs-0.8.0-4+scarlet1.tar.gz` and `scarlet-camera-desktop-1.3-forky.tar.gz`
 
 If this project's Releases page does not have them for your kernel, [build them](#build-the-files-yourself) first.
 
@@ -142,6 +142,7 @@ This takes effect immediately, also during a video call, and is remembered. Ever
 | The camera app closes when you take a photo | Log out and back in. `echo $GST_PLUGIN_FEATURE_RANK` must contain `v4l2jpegenc:NONE`. |
 | The picture does not turn with the tablet | `scarlet-camera-rotation status` must say that it is on, and `pgrep -f scarlet-camera-rotation` must print a number. If not, log out and back in. |
 | The rear picture is upside down | `lsmod \| grep scarlet_camera_props` must print a line. If not, reinstall the drivers and reboot. |
+| Short green lines in the picture | The drivers are from before 29 December 2026. Install the current ones and reboot. |
 | libcamera prints warnings such as "sensor kernel driver needs to be fixed" | Harmless. |
 
 ## Known limits
@@ -151,6 +152,7 @@ This takes effect immediately, also during a video call, and is remembered. Ever
 - Colours are usable but not tuned: nobody has measured a colour profile for these two sensors in libcamera yet.
 - Pictures taken in dim light are dark and grainy.
 - There is no autofocus control; the drivers do not offer one.
+- At 1400x1050 and 854x480 a few tiny green dots can remain. All other common sizes are clean.
 - The kernel may log "irq delay is too long, buffers might not be in sync" once. No bad pictures were seen from it.
 
 ## Uninstall
@@ -205,7 +207,7 @@ If the camera app closes when you take a photo, set `GST_PLUGIN_FEATURE_RANK=v4l
 hardware JPEG encoder crashes GStreamer when it saves a photo. Debian 14 does not have this problem.
 
 The [kernel patches](patches/linux) are optional but recommended: they turn the rear picture the right way up, label
-front and rear, and fix auto exposure at small sizes. They apply to Linux 6.12, 6.18 and 7.3.
+front and rear, fix auto exposure at small sizes, and remove short green lines that some picture sizes have. They apply to Linux 6.12, 6.18 and 7.3.
 
 On **postmarketOS / Nura** the kernel part already worked in
 [this report](https://gitlab.postmarketos.org/postmarketOS/pmaports/-/issues/2214), so mainly the libcamera patch is
@@ -227,6 +229,7 @@ With the [kernel patches](patches/linux) added as well, users would only need th
 | `scripts/`, `docker/` | Build scripts for the PC |
 | `tablet/` | Files for the tablet: driver installer, browser and photo settings, rotation program |
 | `tools/` | Test programs used during development |
+| `LICENSE`, `LICENSES/` | Licence texts, see below |
 | `docs/PLAN.md` | Findings, test results and open points |
 | `docs/sending-to-pipewire.md`, `docs/sending-to-libcamera.md` | How the changes could be offered to those projects, and their rules on AI |
 
@@ -237,4 +240,13 @@ The libcamera change builds on
 Linux `ov5675` driver and checked on this tablet.
 
 Developed with the help of an AI assistant (Claude) and tested on real hardware. Treat it as experimental.
-Patches are under the licence of the project they change; the helper module is GPL-2.0.
+
+| Part | Licence |
+|---|---|
+| Scripts, tools, tablet files and documentation | [GPL-2.0-or-later](LICENSE): version 2 or, if you prefer, version 3 |
+| `patches/linux`, `patches/velvetos`, `modules/` | [GPL-2.0-only](LICENSE), like Linux |
+| `patches/libcamera-ov5695-sensor-helper.patch` | [LGPL-2.1-or-later](LICENSES/LGPL-2.1-or-later.txt), like the libcamera files it changes |
+| `patches/pipewire/device-rotation.hpp` | [MIT](LICENSES/MIT.txt), like PipeWire |
+
+The finished packages also contain Linux, libcamera and PipeWire code under those projects' own licences. Their source is
+the original release that the scripts in `scripts/` download, plus the patches here.
