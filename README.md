@@ -38,7 +38,7 @@ You need three archives:
 
 - `scarlet-camera-modules-<your kernel>.tar.gz`
 - `libcamera-debs-0.4.0-7+scarlet1.tar.gz`
-- `scarlet-camera-desktop-1.0.tar.gz`
+- `scarlet-camera-desktop-1.1.tar.gz`
 
 If this project's Releases page does not have them for your kernel, [build them](#build-the-files-yourself) first.
 
@@ -99,6 +99,16 @@ The `scarlet-camera-desktop` package switches on the setting that both browsers 
 Pictures stay upright however you hold the tablet. A small program, `scarlet-camera-rotation`, reads the orientation
 sensor. It starts with the desktop, works on X11 and Wayland, and does not care how or whether you rotate the screen.
 
+You can switch it off, for example when the tablet lies on a table and the picture turns at the wrong moment:
+
+```bash
+scarlet-camera-rotation off      # pictures stay as they are in landscape
+scarlet-camera-rotation on       # the default
+scarlet-camera-rotation status
+```
+
+This takes effect immediately, also during a video call, and is remembered. Every user of the tablet has their own setting.
+
 ## After a kernel update
 
 The driver files fit exactly one kernel version. After installing a new kernel, build and install the archive for
@@ -114,7 +124,7 @@ that version. The libcamera packages can stay.
 | `cam -l` is fine, but apps see no camera | Check that `libspa-0.2-libcamera` is installed, then run `systemctl --user restart pipewire wireplumber`, or reboot. |
 | A browser finds no camera | Close all its windows and start it again. `dpkg -l scarlet-camera-desktop` must show the package as installed (`ii`). |
 | The camera app closes when you take a photo | Log out and back in. `echo $GST_PLUGIN_FEATURE_RANK` must contain `v4l2jpegenc:NONE`. |
-| The picture does not turn with the tablet | `pgrep -f scarlet-camera-rotation` must print a number. If not, log out and back in. |
+| The picture does not turn with the tablet | `scarlet-camera-rotation status` must say that it is on, and `pgrep -f scarlet-camera-rotation` must print a number. If not, log out and back in. |
 | The rear picture is upside down | `lsmod \| grep scarlet_camera_props` must print a line. If not, reinstall the drivers and reboot. |
 | libcamera prints warnings such as "sensor kernel driver needs to be fixed" | Harmless. |
 
@@ -170,7 +180,7 @@ The same three things are needed everywhere:
 
 Browsers need the settings described under [Browsers](#browsers). To keep pictures upright when the tablet is turned, add
 [this PipeWire patch](patches/pipewire-1.4.2-libcamera-follow-device-rotation.patch) and start
-[scarlet-camera-rotation](tablet/desktop/scarlet-camera-rotation) with the desktop; it needs `iio-sensor-proxy` and
+[scarlet-camera-rotation](tablet/desktop/scarlet-camera-rotation) (argument `run`) together with the desktop; it needs `iio-sensor-proxy` and
 Python's GObject bindings.
 
 If the camera app closes when you take a photo, set `GST_PLUGIN_FEATURE_RANK=v4l2jpegenc:NONE`: on Debian 13 the
