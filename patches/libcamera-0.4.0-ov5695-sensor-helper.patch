@@ -1,0 +1,41 @@
+--- a/src/ipa/libipa/camera_sensor_helper.cpp
++++ b/src/ipa/libipa/camera_sensor_helper.cpp
+@@ -699,6 +699,17 @@
+ };
+ REGISTER_CAMERA_SENSOR_HELPER("ov5693", CameraSensorHelperOv5693)
+ 
++class CameraSensorHelperOv5695 : public CameraSensorHelper
++{
++public:
++	CameraSensorHelperOv5695()
++	{
++		/* From Linux kernel driver: gain codes 0x10 (1x) to 0xf8 (15.5x). */
++		gain_ = AnalogueGainLinear{ 1, 0, 0, 16 };
++	}
++};
++REGISTER_CAMERA_SENSOR_HELPER("ov5695", CameraSensorHelperOv5695)
++
+ class CameraSensorHelperOv64a40 : public CameraSensorHelper
+ {
+ public:
+--- a/src/libcamera/sensor/camera_sensor_properties.cpp
++++ b/src/libcamera/sensor/camera_sensor_properties.cpp
+@@ -375,6 +375,18 @@
+ 			},
+ 			.sensorDelays = { },
+ 		} },
++		{ "ov5695", {
++			.unitCellSize = { 1400, 1400 },
++			.testPatternModes = {
++				{ controls::draft::TestPatternModeOff, 0 },
++				{ controls::draft::TestPatternModeColorBars, 1 },
++				/*
++				 * No corresponding test pattern mode for
++				 * 2, 3 and 4: "Vertical Color Bar Type 2" to 4.
++				 */
++			},
++			.sensorDelays = { },
++		} },
+ 		{ "ov64a40", {
+ 			.unitCellSize = { 1008, 1008 },
+ 			.testPatternModes = {
