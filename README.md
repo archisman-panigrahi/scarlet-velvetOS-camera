@@ -22,15 +22,27 @@ grep -ao google,scarlet /proc/device-tree/compatible | head -1   # must print go
 uname -r                                                         # your kernel, needed below
 ```
 
-Other Chromebooks have different camera hardware. For the Lenovo Duet (krane) see
-[mt8183-isp50-port](https://github.com/Tinnci/mt8183-isp50-port).
+### Other Chromebooks
+
+- **Laptops of the same RK3399 family (google-gru)** do not need this project. Linux describes these camera chips only
+  for the scarlet tablets; the laptops have no such entry.
+  - *Samsung Chromebook Plus (kevin):* the camera is
+    [listed as working](https://wiki.nura.eco/wiki/Samsung_Chromebook_Plus_(google-kevin)) with mainline Linux.
+  - *ASUS Chromebook Flip C101PA (bob):* most likely an ordinary USB camera too, which velvetOS kernels already support,
+    but we found no test report. If you own one, please run `lsusb` and `cam -l` or open a camera app, and report.
+- **Lenovo Duet (krane)** has a different chip: see [mt8183-isp50-port](https://github.com/Tinnci/mt8183-isp50-port).
 
 ## Install
 
-You need two archives: `scarlet-camera-modules-<your kernel>.tar.gz` and `libcamera-debs-0.4.0-7+scarlet1.tar.gz`.
+You need three archives:
+
+- `scarlet-camera-modules-<your kernel>.tar.gz`
+- `libcamera-debs-0.4.0-7+scarlet1.tar.gz`
+- `scarlet-camera-desktop-1.0.tar.gz`
+
 If this project's Releases page does not have them for your kernel, [build them](#build-the-files-yourself) first.
 
-Copy both to the tablet, then run there:
+Copy them to the tablet, then run there:
 
 **1. The drivers**
 
@@ -45,16 +57,16 @@ cd ..
 The script refuses to install if the files do not match your kernel. From the next boot on, the cameras should
 load by themselves.
 
-**2. libcamera and a camera app**
+**2. libcamera, desktop settings and a camera app**
 
 ```bash
 tar -xzf libcamera-debs-*.tar.gz
+tar -xzf scarlet-camera-desktop-*.tar.gz
 sudo apt update
-sudo apt install ./libcamera-debs-*/*.deb libspa-0.2-libcamera gnome-snapshot
-systemctl --user restart pipewire wireplumber
+sudo apt install ./libcamera-debs-*/*.deb ./scarlet-camera-desktop-*/*.deb gnome-snapshot
 ```
 
-Restart both services, as shown. Otherwise PipeWire keeps using the old libcamera and apps find no camera.
+Then **log out and back in**, or reboot. Until then PipeWire keeps using the old libcamera and apps find no camera.
 
 **3. Try it**
 
@@ -74,10 +86,18 @@ Now open **Snapshot** (called "Camera" in some menus). It can switch between the
 
 ### Browsers
 
-These settings exist in Debian's packages, but video calls have not been tested yet.
+Firefox ESR and Chromium from Debian can use both cameras. Close the browser completely and start it again after the
+installation. Pick the front or back camera in the website's own settings; browsers start with the back camera.
 
-- **Firefox:** open `about:config` and set `media.webrtc.camera.allow-pipewire` to `true`, then restart Firefox.
-- **Chromium:** open `chrome://flags/#enable-webrtc-pipewire-camera`, choose *Enabled*, then restart Chromium.
+The `scarlet-camera-desktop` package switches on the setting that both browsers need. For other browsers, do it by hand:
+
+- **Firefox** from another source: set `media.webrtc.camera.allow-pipewire` to `true` in `about:config`.
+- **Chrome-like browsers:** enable `chrome://flags/#enable-webrtc-pipewire-camera`.
+
+### Turning the tablet
+
+Pictures stay upright however you hold the tablet. A small program, `scarlet-camera-rotation`, reads the orientation
+sensor. It starts with the desktop, works on X11 and Wayland, and does not care how or whether you rotate the screen.
 
 ## After a kernel update
 
@@ -92,13 +112,18 @@ that version. The libcamera packages can stay.
 | `cam -l` shows no cameras | Run the `modprobe` line again, then `sudo dmesg \| grep -E 'ov5695\|ov2685\|rkisp1'`. You should see both sensors "Detected" and "registered rkisp1_mainpath". Your user must be in the `video` group (`groups`). |
 | Only the front camera is listed | Debian's own libcamera is installed. `dpkg -l libcamera0.4` must show `+scarlet1`. |
 | `cam -l` is fine, but apps see no camera | Check that `libspa-0.2-libcamera` is installed, then run `systemctl --user restart pipewire wireplumber`, or reboot. |
+| A browser finds no camera | Close all its windows and start it again. `dpkg -l scarlet-camera-desktop` must show the package as installed (`ii`). |
+| The camera app closes when you take a photo | Log out and back in. `echo $GST_PLUGIN_FEATURE_RANK` must contain `v4l2jpegenc:NONE`. |
+| The picture does not turn with the tablet | `pgrep -f scarlet-camera-rotation` must print a number. If not, log out and back in. |
 | The rear picture is upside down | `lsmod \| grep scarlet_camera_props` must print a line. If not, reinstall the drivers and reboot. |
 | libcamera prints warnings such as "sensor kernel driver needs to be fixed" | Harmless. |
 
 ## Known limits
 
-- Pictures are upright in **landscape**. In portrait they will be sideways.
-- Pictures taken in dim light are dark and grainy. Colours have not been checked in good light.
+- In portrait, Firefox may crop the picture to a square when a website asks for a wide one. Chromium does not.
+- Photos taken in portrait are saved with an orientation mark, which nearly all viewers follow.
+- Colours are usable but not tuned: nobody has measured a colour profile for these two sensors in libcamera yet.
+- Pictures taken in dim light are dark and grainy.
 - There is no autofocus control; the drivers do not offer one.
 - The kernel may log "irq delay is too long, buffers might not be in sync" once. No bad pictures were seen from it.
 
@@ -106,7 +131,8 @@ that version. The libcamera packages can stay.
 
 ```bash
 cd scarlet-camera-modules-*/ && sudo ./install.sh uninstall
-sudo apt install --allow-downgrades libcamera0.4=0.4.0-7 libcamera-ipa=0.4.0-7 libcamera-tools=0.4.0-7 \
+sudo apt purge scarlet-camera-desktop
+sudo apt install --allow-downgrades libspa-0.2-libcamera=1.4.2-1 libcamera0.4=0.4.0-7 libcamera-ipa=0.4.0-7 libcamera-tools=0.4.0-7 \
   libcamera-v4l2=0.4.0-7 gstreamer1.0-libcamera=0.4.0-7
 ```
 
@@ -124,6 +150,7 @@ scp "linux@TABLET_ADDRESS:/boot/config-$KVER" .
 
 scripts/build-modules.sh "$KVER" "config-$KVER"
 scripts/build-libcamera-debs.sh
+scripts/build-desktop-debs.sh
 ```
 
 The results are in `dist/`. This works for velvetOS kernels because they are plain kernel.org releases with a few
@@ -141,6 +168,14 @@ The same three things are needed everywhere:
    without it. The patch is made for 0.4.0; newer versions may need it adjusted by hand.
 3. **PipeWire's libcamera plugin**, so that apps can find the cameras.
 
+Browsers need the settings described under [Browsers](#browsers). To keep pictures upright when the tablet is turned, add
+[this PipeWire patch](patches/pipewire-1.4.2-libcamera-follow-device-rotation.patch) and start
+[scarlet-camera-rotation](tablet/desktop/scarlet-camera-rotation) with the desktop; it needs `iio-sensor-proxy` and
+Python's GObject bindings.
+
+If the camera app closes when you take a photo, set `GST_PLUGIN_FEATURE_RANK=v4l2jpegenc:NONE`: on Debian 13 the
+hardware JPEG encoder crashes GStreamer when it saves a photo.
+
 The [kernel patches](patches/linux) are optional but recommended: they turn the rear picture the right way up, label
 front and rear, and fix auto exposure at small sizes. They apply to Linux 6.12, 6.18 and 7.3.
 
@@ -153,16 +188,16 @@ patches from here.
 
 [patches/velvetos](patches/velvetos) enables the four drivers in the `cbg` kernel. It applies to the `lts-v6.18` branch of
 [linux-mainline-and-mali-generic-stable-kernel](https://github.com/hexdump0815/linux-mainline-and-mali-generic-stable-kernel).
-With the [kernel patches](patches/linux) added as well, users would only need the libcamera packages.
+With the [kernel patches](patches/linux) added as well, users would only need the libcamera and desktop packages.
 
 ## What is in this repository
 
 | Folder | Content |
 |---|---|
-| `patches/` | Changes to Linux, libcamera and the velvetOS kernel configuration |
+| `patches/` | Changes to Linux, libcamera, PipeWire and the velvetOS kernel configuration |
 | `modules/` | A small helper that tells the drivers where each camera sits, for kernels without the device tree patch |
 | `scripts/`, `docker/` | Build scripts for the PC |
-| `tablet/` | Installer that goes into the driver archive |
+| `tablet/` | Files for the tablet: driver installer, browser and photo settings, rotation program |
 | `tools/` | Test programs used during development |
 | `docs/PLAN.md` | Findings, test results and open points |
 
