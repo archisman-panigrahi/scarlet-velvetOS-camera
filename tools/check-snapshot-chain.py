@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Check that Snapshot's kind of pipeline follows the rotation tag: live view and saved photo.
 Uses camerabin and gtk4paintablesink as Snapshot does, without a window. Photos are deleted."""
 import gi, os, struct, sys, tempfile

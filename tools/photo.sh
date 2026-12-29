@@ -1,9 +1,10 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Take a photo on the tablet without a camera app. usage: photo.sh front|rear [file.ppm]
 case $1 in
   front) cam=camera@3c size=width=1600,height=1200 ;;
   rear)  cam=camera@36 size=width=2592,height=1944 ;;
-  *) sed -n 2p "$0"; exit 1 ;;
+  *) sed -n 3p "$0"; exit 1 ;;
 esac
 out=${2:-$1-$(date +%Y%m%d-%H%M%S).ppm}
 tmp=$(mktemp -d) && trap 'rm -r "${tmp:?}"' EXIT

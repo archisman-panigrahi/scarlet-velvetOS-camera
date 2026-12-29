@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Install the scarlet camera modules on the tablet. usage: sudo ./install.sh [uninstall]
 # Adds files only; the kernel itself, the boot partition and the initramfs are not touched.
 set -euo pipefail; export LC_ALL=C

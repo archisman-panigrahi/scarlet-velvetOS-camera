@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Check whether a browser can use the cameras. No picture is saved.
 
 usage: browser-camera-test.py firefox|chromium [on|off|default] [--show]

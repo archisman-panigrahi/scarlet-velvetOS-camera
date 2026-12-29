@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Build the scarlet camera drivers as add-on modules for an existing velvetOS kernel.
 # usage: scripts/build-modules.sh <kernel release> <config of that kernel>
 #   e.g. scripts/build-modules.sh 6.12.12-stb-cbg+ config-6.12.12-stb-cbg+
@@ -8,7 +9,7 @@ set -euo pipefail; export LC_ALL=C
 top=$(cd "$(dirname "$0")/.." && pwd)
 
 if [ "${IN_CONTAINER:-}" != yes ]; then
-  [ $# = 2 ] || { sed -n '2,7p' "$0"; exit 1; }
+  [ $# = 2 ] || { sed -n '3,7p' "$0"; exit 1; }
   kver=$1 base=${1%%-*} work=$top/build/modules-$1
   mkdir -p "$work" "$top/dist" "$top/build/dl"
   cp "$2" "$work/config"
@@ -62,6 +63,6 @@ cp drivers/media/platform/rockchip/rkisp1/rockchip-isp1.ko drivers/phy/rockchip/
 for m in $out/*.ko; do aarch64-linux-gnu-strip --strip-debug "$m"; done
 aarch64-linux-gnu-nm -u $out/*.ko | awk '$1 == "U" { print $2 }' | sort -u > $out/needed-symbols.txt
 echo "$kver" > $out/kernel-release
-cp "$top/tablet/scarlet-camera.conf" "$top/tablet/install.sh" $out/
+cp "$top/tablet/scarlet-camera.conf" "$top/tablet/install.sh" "$top/LICENSE" $out/
 tar -C /tmp/out -czf "$top/dist/scarlet-camera-modules-$kver.tar.gz" "$(basename $out)"
 ls -l $out; echo "Done: dist/scarlet-camera-modules-$kver.tar.gz"

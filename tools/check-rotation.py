@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Check on the tablet (as root) that flips work and libcamera delivers an upright rear picture.
 Compares block averages of raw and processed frames; nothing is kept."""
 import glob, os, subprocess, sys

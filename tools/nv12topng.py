@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Convert one NV12 frame to PNG. usage: nv12topng.py in.nv12 W H out.png"""
 import sys
 import numpy as np

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Find which ov5695 register settings mirror/flip the image. Run as root on the tablet.
 Compares block-averaged raw frames numerically; frames live in /dev/shm and are removed."""
 import fcntl, glob, os, subprocess, sys, time

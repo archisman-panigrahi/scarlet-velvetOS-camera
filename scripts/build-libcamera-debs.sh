@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Build Debian's libcamera packages (arm64) with support for the OV5695 rear camera added.
 # usage: scripts/build-libcamera-debs.sh [trixie|forky]      Needs Docker.
 #   trixie = Debian 13 (the default), forky = Debian 14, which was still changing in December 2026
@@ -16,7 +17,7 @@ e1e1a9a0726cf7e446926ac849018a02f9b497951062e1982be761a039ce6271 https://deb.deb
 76015866440275837aeaba4a08b94292b6578053fae3659afb04e607c269e12f https://snapshot.debian.org/file/5a8c0ed3cf4662d3694723639e1bc1b3bc7baf32 libcamera_0.8.0-4.dsc
 89a7b743ac8660d9b53f58e4647be1d96c0b572f8a4bb0625806b5673ff493a5 https://snapshot.debian.org/file/0c72b4e109e15e32b014eb5ebe2c657e0a7005ab libcamera_0.8.0.orig.tar.gz
 33a4fa55a2db34fb6ea82fb9b615a84d11cc37872c2f186649a896e78e868f86 https://snapshot.debian.org/file/1bee17c0f6728485ca5b891a7537ef72931fb262 libcamera_0.8.0-4.debian.tar.xz" ;;
-  *) sed -n '2,5p' "$0"; exit 1 ;;
+  *) sed -n '3,6p' "$0"; exit 1 ;;
 esac
 ours=$debian+scarlet1
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 # The hardware JPEG encoder (v4l2jpegenc) crashes GStreamer 1.26 when a photo is saved,
 # which closes camera apps such as Snapshot. Use the software encoder instead.
 case "${GST_PLUGIN_FEATURE_RANK:-}" in

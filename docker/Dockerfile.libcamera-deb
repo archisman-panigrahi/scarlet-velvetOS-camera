@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Adds the Debian packaging tools on top of Dockerfile.libcamera
 FROM scarlet-libcamera
 RUN apt-get update && apt-get install -y --no-install-recommends dh-python devscripts quilt libyuv-dev:arm64 && rm -rf /var/lib/apt/lists/*

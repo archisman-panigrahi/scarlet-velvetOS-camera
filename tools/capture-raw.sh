@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Raw 10-bit Bayer capture through rkisp1, without libcamera. Run on the tablet.
 # usage: capture-raw.sh rear|front <test_pattern 0..> <output file>
 set -eu

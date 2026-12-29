@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Works in the dark: read the rear sensor's flip registers while libcamera streams. Run as root on the tablet.
 fliptest.py showed that 0x3820 bit 3 cleared = mirrored, and 0x3820 bits 4-5 with 0x373d bit 1 set = flipped."""
 import fcntl, os, re, subprocess, time

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Convert a BG10 (16-bit little-endian BGGR) frame to a half-size PNG. usage: raw2png.py in.raw W H out.png"""
 import sys
 import numpy as np

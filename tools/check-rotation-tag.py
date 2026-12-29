@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Check that a browser turns the camera picture when the tablet is turned.
 
 usage: check-rotation-tag.py firefox|chromium

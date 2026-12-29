@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Cross-build environment for Debian forky (arm64): libcamera packages and PipeWire's camera plugin
 FROM debian:forky-slim
 RUN dpkg --add-architecture arm64 && apt-get update && apt-get install -y --no-install-recommends \

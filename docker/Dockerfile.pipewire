@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Adds what PipeWire's libcamera plugin needs on top of Dockerfile.libcamera
 FROM scarlet-libcamera
 RUN apt-get update && apt-get install -y --no-install-recommends libcamera-dev:arm64 libdbus-1-dev:arm64 libglib2.0-dev:arm64 patch bzip2 && rm -rf /var/lib/apt/lists/*

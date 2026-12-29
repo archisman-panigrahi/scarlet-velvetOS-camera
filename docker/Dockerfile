@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Debian 13, so the cross compiler matches the gcc 14.2 used for velvetOS kernels
 FROM debian:trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \

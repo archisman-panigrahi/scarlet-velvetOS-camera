@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Add device-rotation.hpp to PipeWire's libcamera plugin and call it for every finished frame.
 # usage: apply.sh <PipeWire source folder>
 # One script instead of a patch, because the code to change sits in different files:

@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Turn camera pictures with the tablet, using its orientation sensor.
 
 usage: scarlet-camera-rotation on|off|status

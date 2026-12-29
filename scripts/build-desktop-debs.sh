@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Build the two desktop packages (arm64):
 #   libspa-0.2-libcamera    PipeWire's camera plugin, patched to follow the way the tablet is held
 #   scarlet-camera-desktop  browser and photo settings, and the program that reads the orientation sensor
@@ -18,7 +19,7 @@ ea924c5c3fd5a194bd574875c2fb48aeccdc1de7184caf2331a90bf60d991c87 https://deb.deb
 a18dc050fca9440ea3b437d888e1a89c06516b90a398a1ad22fefbe66c3c7e7a https://snapshot.debian.org/file/b2a83f7832bdb5dc0f9d8a34c03b17e06fff316e pipewire_1.6.12-1.debian.tar.xz
 e6d93bbed347c5e341992cc1066b02fddd47965f9ccf121b52b718f2c31df0ad https://snapshot.debian.org/file/8c567c19f05866a918af6215afb09b1bc26dcd09 pipewire_1.6.12.orig.tar.gz
 e3cd0dcc5b5e0b8e9de93c1bd3df90cf714f48d03c66fb1e53c9fc5bf7791ed0 https://snapshot.debian.org/file/819a9601202135ec8ca0eb7dec400ca07becc4a6 libspa-0.2-libcamera_1.6.12-1+b2_arm64.deb" ;;
-  *) sed -n '2,7p' "$0"; exit 1 ;;
+  *) sed -n '3,8p' "$0"; exit 1 ;;
 esac
 ours=$debian+scarlet2 upstream=${debian%-*}
 
@@ -76,6 +77,16 @@ install -Dm644 $f/chromium $p/etc/chromium.d/scarlet-camera
 install -Dm644 $f/environment.conf $p/etc/environment.d/60-scarlet-camera.conf
 install -Dm644 $f/xsession $p/etc/X11/Xsession.d/60scarlet-camera
 mkdir -p $p/DEBIAN
+install -d $p/usr/share/doc/scarlet-camera-desktop
+cat > $p/usr/share/doc/scarlet-camera-desktop/copyright <<'COPY'
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+
+Files: *
+Copyright: 2026 Archisman Panigrahi
+License: GPL-2.0-or-later
+ On Debian systems, the full text of the GNU General Public License version 2
+ is in /usr/share/common-licenses/GPL-2.
+COPY
 cat > $p/DEBIAN/control <<CTL
 Package: scarlet-camera-desktop
 Version: $desktop
