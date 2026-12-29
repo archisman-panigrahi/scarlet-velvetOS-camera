@@ -172,7 +172,7 @@ Use a normal PC with Linux and Docker; the tablet is too slow. The drivers take 
 download, and need about 2 GB of disk space.
 
 ```bash
-git clone <this repository> && cd <its folder>
+git clone https://github.com/archisman-panigrahi/scarlet-velvetOS-camera && cd scarlet-velvetOS-camera
 
 # Copy the configuration of your kernel from the tablet. Replace the version with your "uname -r".
 KVER=6.12.12-stb-cbg+
@@ -218,6 +218,8 @@ patches from here.
 
 [patches/velvetos](patches/velvetos) enables the four drivers in the `cbg` kernel. It applies to the `lts-v6.18` branch of
 [linux-mainline-and-mali-generic-stable-kernel](https://github.com/hexdump0815/linux-mainline-and-mali-generic-stable-kernel).
+The kernel patches apply to 6.18.71 together with the patches in `readme.cbg`, and to 7.3.7. Only the scarlet tablets use these
+drivers; kevin and bob do not.
 With the [kernel patches](patches/linux) added as well, users would only need the libcamera and desktop packages.
 
 ## What is in this repository
