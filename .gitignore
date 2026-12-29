@@ -1,0 +1,8 @@
+# Build output and downloads
+/build/
+/dist/
+# Photos may show people or private rooms
+/captures/
+*.raw
+*.nv12
+__pycache__/
