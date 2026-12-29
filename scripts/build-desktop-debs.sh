@@ -7,7 +7,7 @@
 # Output: dist/scarlet-camera-desktop-<version>-<release>.tar.gz
 set -euo pipefail; export LC_ALL=C
 top=$(cd "$(dirname "$0")/.." && pwd)
-release=${1:-trixie} desktop=1.2
+release=${1:-trixie} desktop=1.3
 # version, containers, then the files needed: sha256, address, file name
 case $release in
   trixie) debian=1.4.2-1 images="libcamera pipewire" sources="

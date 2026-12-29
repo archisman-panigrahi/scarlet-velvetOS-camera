@@ -48,9 +48,10 @@ class Watcher:
         turn = TURN.get(value.unpack() if value else None)
         if turn is None:       # lying flat, or no reading yet: keep the last value
             return
-        with open(TARGET + ".new", "w") as f:
+        new = f"{TARGET}.{os.getpid()}"       # a second login session may run its own copy
+        with open(new, "w") as f:
             f.write(f"{turn}\n")
-        os.replace(TARGET + ".new", TARGET)   # readers never see a half-written file
+        os.replace(new, TARGET)   # readers never see a half-written file
 
     def start(self):
         if self.proxy or not self.bus or os.path.exists(OFF):
@@ -73,7 +74,10 @@ class Watcher:
             except GLib.Error:
                 pass           # the sensor service is gone already
             self.proxy = None
-        remove(TARGET)         # without the file, pictures are as in landscape
+        # Without the file, pictures are as in landscape. At logout the system removes it; doing that here
+        # would take it away from a copy that runs in another session.
+        if os.path.exists(OFF):
+            remove(TARGET)
 
     def setting_changed(self, *_):
         if os.path.exists(OFF):
