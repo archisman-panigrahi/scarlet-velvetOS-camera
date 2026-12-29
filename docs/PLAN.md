@@ -2,7 +2,13 @@
 
 User instructions are in the [README](../README.md). This file is for people working on the project.
 
-Test tablet: ASUS Chromebook Tablet CT100 (HWID `DUMO`, scarlet sku0), kernel 6.12.12-stb-cbg+, Debian 13.
+Test tablets, both with Xfce on X11:
+
+| | ASUS Chromebook Tablet CT100 | Acer Chromebook Tab 10 |
+|---|---|---|
+| Hardware | `dumo`, scarlet sku0 | `scarlet` sku7 |
+| Kernel | 6.12.12-stb-cbg+ | 6.18.26-stb-cbg+ |
+| System | Debian 13, libcamera 0.4.0, PipeWire 1.4.2 | Debian 14 (forky), libcamera 0.8.0, PipeWire 1.6.12 |
 
 ## Findings
 
@@ -23,14 +29,21 @@ Test tablet: ASUS Chromebook Tablet CT100 (HWID `DUMO`, scarlet sku0), kernel 6.
   libcamera plugin only ever sent a fixed value. The patched plugin reads the value from
   `$XDG_RUNTIME_DIR/camera-device-rotation`, which `scarlet-camera-rotation` writes from the orientation sensor.
 - The sensor calls landscape `left-up`, the same position as `xrandr --rotate left`. The front camera turns the other way.
-- `v4l2jpegenc ! jpegparse ! jifmux` crashes GStreamer 1.26.2 even with a test picture, so it is not a camera problem.
+- `v4l2jpegenc ! jpegparse ! jifmux` crashes GStreamer 1.26.2 (Debian 13) even with a test picture, so it is not a camera
+  problem. GStreamer 1.28.9 (Debian 14) does not crash.
   Camera apps save photos that way. The desktop package makes GStreamer use the software encoder.
 - Only the scarlet device trees describe `ov5695`, `ov2685` and `isp0`. The other gru machines, kevin and bob, are laptops
   without such entries. The Nura wiki lists kevin's camera as working and bob's as untested.
+- One set of patches serves Debian 13 and 14. The kernel patches and the libcamera patch fit both. PipeWire moved the code to
+  another file, so `patches/pipewire/apply.sh` finds the right one and adds the call to the shared `device-rotation.hpp`.
+- libcamera 0.8 renamed `CameraLocationFront` to `LocationFront`; `device-rotation.hpp` handles both.
+- Debian 14 changes often. A newer libcamera or PipeWire there replaces the patched packages, which then have to be rebuilt.
+- Only one tablet position can be tested at a time: stop `scarlet-camera-rotation` before simulating others, or it writes the
+  real position in between.
 - `vtinstall` copies the whole system to another disk and wipes that disk. It is not for installing kernels; those use
   `vtbuild`, `vttest` (one trial boot) and `vtflash`.
 
-## Tested on the tablet
+## Tested on the ASUS (dumo)
 
 | Test | Result |
 |---|---|
@@ -53,21 +66,38 @@ Test tablet: ASUS Chromebook Tablet CT100 (HWID `DUMO`, scarlet sku0), kernel 6.
 | `scarlet-camera-rotation on`, `off`, `status` | Work while a camera runs; the setting survives restarts |
 | README install steps | Work |
 
+The table was made with desktop package 1.0 and 1.1. Package 1.2 has the same rotation code in a new form; for Debian 13 it is
+built but was not installed on the ASUS yet.
+
+## Tested on the Acer (scarlet)
+
+| Test | Result |
+|---|---|
+| Sensors | Both detected, no driver errors |
+| Colour bars, raw, both cameras, full size | Correct, 30 fps |
+| Debian's own libcamera 0.8.0 | Front camera only, so the patch is still needed |
+| Patched libcamera, both cameras, 1280x720 and full size | 30 fps |
+| Firefox ESR 153, fresh profile, no manual setting | Both cameras; picture turns the right way in all four simulated positions |
+| Snapshot's video sink and camerabin | Live view turns; photos get the matching EXIF orientation |
+| Orientation sensor | Agrees with the screen in landscape (`left-up`) |
+| Drivers unloaded, then loaded by udev as at boot | Works |
+
 ## Not tested yet
+
+- [ ] Acer: reboot, picture upright by eye, turning by hand, photo in Snapshot itself, Chromium
+- [ ] ASUS: desktop package 1.2
 
 - [ ] Recording videos in Snapshot
 - [ ] A real video call
 - [ ] Wayland desktops
 - [ ] Modules on 6.18.66-stb-cbg+ (they build, and all symbols they need exist in that kernel)
 - [ ] The device tree patch on a tablet (it compiles for dumo, inx and kd; the helper module covers it until then)
-- [ ] Acer Chromebook Tab 10 (dru)
 - [ ] The gain step 1/16 by measurement, and test patterns 2 to 4 of the rear sensor
 
 ## Next steps
 
 - [ ] Offer `patches/velvetos` and `patches/linux` to hexdump0815's kernel repository
 - [ ] Link the guide from imagebuilder's `systems/chromebook_gru/readme.md` and issue #391
-- [ ] Report the `jifmux` crash to GStreamer
 - [ ] PipeWire: propose the rotation change, see [sending-to-pipewire.md](sending-to-pipewire.md)
 - [ ] libcamera: rear camera support, see [sending-to-libcamera.md](sending-to-libcamera.md)
 - [ ] Better colours: measure lens shading and colour profiles for both sensors with libcamera's tuning tool
@@ -76,7 +106,7 @@ Test tablet: ASUS Chromebook Tablet CT100 (HWID `DUMO`, scarlet sku0), kernel 6.
 Say in every submission that AI was used. libcamera and Nura/postmarketOS do not accept such contributions. For the kernel,
 a person has to review the patches and add their own Signed-off-by.
 
-## Notes for the test tablet
+## Notes for the test tablets
 
 - Work files are in `~/scarlet-camera` and `~/camera-work`. Temporary root access: `/etc/sudoers.d/camera-work`, remove when done.
 - Do not suspend it (touchscreen can fail, imagebuilder issue #346).

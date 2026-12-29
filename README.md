@@ -4,14 +4,22 @@ This makes the front and rear cameras work on the two RK3399 Chromebook tablets 
 
 | Tablet | Code name | Status |
 |---|---|---|
-| ASUS Chromebook Tablet CT100 | dumo | Both cameras work. All testing was done here. |
-| Acer Chromebook Tab 10 | dru | Not tested yet. It uses the same camera description, so it should work. Please report. |
+| ASUS Chromebook Tablet CT100 | dumo | Both cameras work, confirmed in daily use: Snapshot, photos, Firefox, Chromium, turning the tablet, reboot. |
+| Acer Chromebook Tab 10 | dru, scarlet | Both cameras work in our tests: Firefox, photos, all four positions (simulated). A reboot and a look by eye are still to come. |
 
 You do **not** need a new kernel and nothing is flashed. You add five small driver files to the kernel you
 already have, and install a patched `libcamera`.
 
-Tested with velvetOS on Debian 13 (trixie), kernel `6.12.12-stb-cbg+`, Xfce on X11. Drivers also build for
-`6.18.66-stb-cbg+`, but nobody has run those yet.
+The same set of patches works for Debian 13 and 14. The finished packages are different for each, because every Debian version
+has its own libcamera and PipeWire.
+
+| | Debian 13 (trixie) | Debian 14 (forky, not released yet) |
+|---|---|---|
+| libcamera | 0.4.0-7 | 0.8.0-4 |
+| PipeWire | 1.4.2-1 | 1.6.12-1+b2 |
+| Tested on | ASUS, kernel 6.12.12-stb-cbg+ | Acer, kernel 6.18.26-stb-cbg+ |
+
+Both tests used Xfce on X11.
 
 ## Is this for my tablet?
 
@@ -20,6 +28,7 @@ Run this on the tablet:
 ```bash
 grep -ao google,scarlet /proc/device-tree/compatible | head -1   # must print google,scarlet
 uname -r                                                         # your kernel, needed below
+cat /etc/debian_version                                          # 13.x, or forky/sid for Debian 14
 ```
 
 ### Other Chromebooks
@@ -37,12 +46,15 @@ uname -r                                                         # your kernel, 
 You need three archives:
 
 - `scarlet-camera-modules-<your kernel>.tar.gz`
-- `libcamera-debs-0.4.0-7+scarlet1.tar.gz`
-- `scarlet-camera-desktop-1.1.tar.gz`
+- for Debian 13: `libcamera-debs-0.4.0-7+scarlet1.tar.gz` and `scarlet-camera-desktop-1.2-trixie.tar.gz`
+- for Debian 14: `libcamera-debs-0.8.0-4+scarlet1.tar.gz` and `scarlet-camera-desktop-1.2-forky.tar.gz`
 
 If this project's Releases page does not have them for your kernel, [build them](#build-the-files-yourself) first.
 
-Copy them to the tablet, then run there:
+Copy them to the tablet, then run the steps below there.
+
+**On Debian 14, update first:** `sudo apt update && sudo apt upgrade`. It changes almost daily, so check that your versions still match
+the table above: `apt policy libcamera-ipa libspa-0.2-libcamera`. If they are newer, these packages no longer fit.
 
 **1. The drivers**
 
@@ -109,10 +121,14 @@ scarlet-camera-rotation status
 
 This takes effect immediately, also during a video call, and is remembered. Every user of the tablet has their own setting.
 
-## After a kernel update
+## After an update
 
-The driver files fit exactly one kernel version. After installing a new kernel, build and install the archive for
-that version. The libcamera packages can stay.
+- **New kernel:** the driver files fit exactly one kernel version. Build and install the archive for the new one.
+- **New libcamera or PipeWire from Debian:** `apt upgrade` replaces the patched packages when Debian publishes a newer version. The rear
+  camera or the rotation then stops working until you install rebuilt packages. This is unlikely on Debian 13 and common on Debian 14.
+  To keep the patched packages for now, run
+  `sudo apt-mark hold libcamera-ipa libspa-0.2-libcamera`, and `unhold` later. While they are held, `apt` may refuse to update
+  packages that depend on newer versions.
 
 ## If something does not work
 
@@ -142,8 +158,10 @@ that version. The libcamera packages can stay.
 ```bash
 cd scarlet-camera-modules-*/ && sudo ./install.sh uninstall
 sudo apt purge scarlet-camera-desktop
+# Debian 13:
 sudo apt install --allow-downgrades libspa-0.2-libcamera=1.4.2-1 libcamera0.4=0.4.0-7 libcamera-ipa=0.4.0-7 libcamera-tools=0.4.0-7 \
   libcamera-v4l2=0.4.0-7 gstreamer1.0-libcamera=0.4.0-7
+# Debian 14: the same command with the names and versions from "apt policy libcamera0.8 libspa-0.2-libcamera"
 ```
 
 ## Build the files yourself
@@ -159,8 +177,8 @@ KVER=6.12.12-stb-cbg+
 scp "linux@TABLET_ADDRESS:/boot/config-$KVER" .
 
 scripts/build-modules.sh "$KVER" "config-$KVER"
-scripts/build-libcamera-debs.sh
-scripts/build-desktop-debs.sh
+scripts/build-libcamera-debs.sh trixie    # Debian 13. For Debian 14, write "forky" in both lines
+scripts/build-desktop-debs.sh trixie
 ```
 
 The results are in `dist/`. This works for velvetOS kernels because they are plain kernel.org releases with a few
@@ -174,17 +192,17 @@ The same three things are needed everywhere:
    `CONFIG_VIDEO_OV5695`, `CONFIG_VIDEO_OV2685`. All four drivers are in mainline Linux, and the mainline device tree
    already describes both cameras.
 2. **libcamera with the `rkisp1` pipeline**, plus
-   [this patch](patches/libcamera-0.4.0-ov5695-sensor-helper.patch) for the rear camera. The front camera works
-   without it. The patch is made for 0.4.0; newer versions may need it adjusted by hand.
+   [this patch](patches/libcamera-ov5695-sensor-helper.patch) for the rear camera. The front camera works
+   without it. The same patch fits 0.4.0 and 0.8.0; later versions may need it adjusted by hand.
 3. **PipeWire's libcamera plugin**, so that apps can find the cameras.
 
 Browsers need the settings described under [Browsers](#browsers). To keep pictures upright when the tablet is turned, add
-[this PipeWire patch](patches/pipewire-1.4.2-libcamera-follow-device-rotation.patch) and start
+the [PipeWire change](patches/pipewire) with `patches/pipewire/apply.sh <source folder>` (PipeWire 1.4 to 1.6) and start
 [scarlet-camera-rotation](tablet/desktop/scarlet-camera-rotation) (argument `run`) together with the desktop; it needs `iio-sensor-proxy` and
 Python's GObject bindings.
 
 If the camera app closes when you take a photo, set `GST_PLUGIN_FEATURE_RANK=v4l2jpegenc:NONE`: on Debian 13 the
-hardware JPEG encoder crashes GStreamer when it saves a photo.
+hardware JPEG encoder crashes GStreamer when it saves a photo. Debian 14 does not have this problem.
 
 The [kernel patches](patches/linux) are optional but recommended: they turn the rear picture the right way up, label
 front and rear, and fix auto exposure at small sizes. They apply to Linux 6.12, 6.18 and 7.3.
