@@ -44,6 +44,7 @@ Test tablet: ASUS Chromebook Tablet CT100 (HWID `DUMO`, scarlet sku0), kernel 6.
 | Reboot | Both cameras come up by themselves |
 | Rear picture in Snapshot, judged by eye | Upright, colours look right but could be better |
 | Firefox ESR 153 and Chromium 156, fresh profile, no manual setting | Both cameras, 1280x720, about 30 fps |
+| Firefox in daily use, tried by the tablet's owner | Cameras work |
 | Rotation value 0, 90, 180, 270 while streaming, both browsers, both cameras | Picture turns the right way each time |
 | Same with Snapshot's video sink and camerabin | Live view turns; photos get the matching EXIF orientation |
 | Orientation sensor program | Reports landscape correctly, survives a restart of iio-sensor-proxy |
