@@ -6,7 +6,7 @@
 # Output: dist/scarlet-camera-desktop-<version>.tar.gz
 set -euo pipefail; export LC_ALL=C
 top=$(cd "$(dirname "$0")/.." && pwd)
-debian=1.4.2-1 ours=1.4.2-1+scarlet1 desktop=1.0
+debian=1.4.2-1 ours=1.4.2-1+scarlet1 desktop=1.1
 
 if [ "${IN_CONTAINER:-}" != yes ]; then
   mkdir -p "$top/build/dl" "$top/dist"; cd "$top/build/dl"

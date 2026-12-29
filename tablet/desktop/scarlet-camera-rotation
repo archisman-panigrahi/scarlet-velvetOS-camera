@@ -1,10 +1,19 @@
 #!/usr/bin/python3
-"""Tell PipeWire's camera plugin how the tablet is held.
+"""Turn camera pictures with the tablet, using its orientation sensor.
 
-Reads the orientation sensor through iio-sensor-proxy and writes 0, 90, 180 or
-270 to $XDG_RUNTIME_DIR/camera-device-rotation: how far the tablet is turned
-clockwise from landscape, the position in which the cameras are upright.
-Works the same on X11 and Wayland and does not depend on the screen rotation.
+usage: scarlet-camera-rotation on|off|status
+  on      pictures stay upright however the tablet is held (the default)
+  off     pictures stay as they are in landscape
+  status  show the setting
+
+The setting is kept for this user and takes effect immediately, also in apps
+that are using a camera. "scarlet-camera-rotation run" is the background
+program; it starts with the desktop.
+
+It writes 0, 90, 180 or 270 to $XDG_RUNTIME_DIR/camera-device-rotation: how far
+the tablet is turned clockwise from landscape, the position in which the cameras
+are upright. PipeWire's camera plugin reads that file. Works on X11 and Wayland
+and does not depend on the screen rotation.
 """
 import os
 import signal
@@ -18,42 +27,93 @@ NAME, PATH = "net.hadess.SensorProxy", "/net/hadess/SensorProxy"
 # "normal" is portrait on these tablets; landscape is "left-up".
 TURN = {"left-up": 0, "bottom-up": 90, "right-up": 180, "normal": 270}
 
-target = os.path.join(os.environ["XDG_RUNTIME_DIR"], "camera-device-rotation")
-proxy = None
+TARGET = os.path.join(GLib.get_user_runtime_dir(), "camera-device-rotation")
+# Rotation is off while this file exists
+OFF = os.path.join(GLib.get_user_config_dir(), "scarlet-camera", "rotation-off")
 
 
-def update(*_):
-    value = proxy.get_cached_property("AccelerometerOrientation") if proxy else None
-    turn = TURN.get(value.unpack() if value else None)
-    if turn is None:       # lying flat, or no reading yet: keep the last value
-        return
-    with open(target + ".new", "w") as f:
-        f.write(f"{turn}\n")
-    os.replace(target + ".new", target)   # readers never see a half-written file
-
-
-def appeared(bus, name, owner):
-    global proxy
+def remove(path):
     try:
-        proxy = Gio.DBusProxy.new_sync(bus, Gio.DBusProxyFlags.NONE, None, NAME, PATH, NAME, None)
-        proxy.connect("g-properties-changed", update)
-        proxy.call_sync("ClaimAccelerometer", None, Gio.DBusCallFlags.NONE, -1, None)
-    except GLib.Error as e:
-        print(f"Cannot use the orientation sensor: {e.message}", file=sys.stderr)
-        return
-    update()
+        os.remove(path)
+    except FileNotFoundError:
+        pass
 
 
-def vanished(bus, name):
-    global proxy
-    proxy = None
+class Watcher:
+    def __init__(self):
+        self.bus = self.proxy = None
+
+    def update(self, *_):
+        value = self.proxy.get_cached_property("AccelerometerOrientation") if self.proxy else None
+        turn = TURN.get(value.unpack() if value else None)
+        if turn is None:       # lying flat, or no reading yet: keep the last value
+            return
+        with open(TARGET + ".new", "w") as f:
+            f.write(f"{turn}\n")
+        os.replace(TARGET + ".new", TARGET)   # readers never see a half-written file
+
+    def start(self):
+        if self.proxy or not self.bus or os.path.exists(OFF):
+            return
+        try:
+            proxy = Gio.DBusProxy.new_sync(self.bus, Gio.DBusProxyFlags.NONE, None, NAME, PATH, NAME, None)
+            proxy.call_sync("ClaimAccelerometer", None, Gio.DBusCallFlags.NONE, -1, None)
+        except GLib.Error as e:
+            print(f"Cannot use the orientation sensor: {e.message}", file=sys.stderr)
+            return
+        self.proxy = proxy
+        self.handler = proxy.connect("g-properties-changed", self.update)
+        self.update()
+
+    def stop(self):
+        if self.proxy:
+            self.proxy.disconnect(self.handler)
+            try:
+                self.proxy.call_sync("ReleaseAccelerometer", None, Gio.DBusCallFlags.NONE, -1, None)
+            except GLib.Error:
+                pass           # the sensor service is gone already
+            self.proxy = None
+        remove(TARGET)         # without the file, pictures are as in landscape
+
+    def setting_changed(self, *_):
+        if os.path.exists(OFF):
+            self.stop()
+        else:
+            self.start()
+
+    def appeared(self, bus, name, owner):
+        self.bus = bus
+        self.start()
+
+    def vanished(self, bus, name):
+        self.bus = self.proxy = None
+
+    def run(self):
+        loop = GLib.MainLoop()
+        for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, loop.quit)
+        os.makedirs(os.path.dirname(OFF), exist_ok=True)
+        monitor = Gio.File.new_for_path(OFF).monitor_file(Gio.FileMonitorFlags.NONE, None)
+        monitor.connect("changed", self.setting_changed)
+        # Start again by itself whenever the sensor service restarts
+        Gio.bus_watch_name(Gio.BusType.SYSTEM, NAME, Gio.BusNameWatcherFlags.AUTO_START,
+                           self.appeared, self.vanished)
+        loop.run()
+        self.stop()
 
 
-loop = GLib.MainLoop()
-for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
-    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, loop.quit)
-# Start again by itself whenever the sensor service restarts
-Gio.bus_watch_name(Gio.BusType.SYSTEM, NAME, Gio.BusNameWatcherFlags.AUTO_START, appeared, vanished)
-loop.run()
-if os.path.exists(target):
-    os.remove(target)
+command = sys.argv[1] if len(sys.argv) == 2 else ""
+if command == "run":
+    Watcher().run()
+elif command == "on":
+    remove(OFF)
+    print("Camera rotation is on.")
+elif command == "off":
+    os.makedirs(os.path.dirname(OFF), exist_ok=True)
+    open(OFF, "w").close()
+    print("Camera rotation is off.")
+elif command == "status":
+    print("Camera rotation is", "off." if os.path.exists(OFF) else "on.")
+else:
+    print(__doc__.split("\n\n")[1])
+    sys.exit(0 if command in ("-h", "--help", "help") else 2)
