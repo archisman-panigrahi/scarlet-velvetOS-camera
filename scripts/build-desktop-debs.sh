@@ -1,36 +1,49 @@
 #!/bin/bash
-# Build the two desktop packages (arm64, Debian 13):
+# Build the two desktop packages (arm64):
 #   libspa-0.2-libcamera    PipeWire's camera plugin, patched to follow the way the tablet is held
 #   scarlet-camera-desktop  browser and photo settings, and the program that reads the orientation sensor
-# usage: scripts/build-desktop-debs.sh      Needs Docker.
-# Output: dist/scarlet-camera-desktop-<version>.tar.gz
+# usage: scripts/build-desktop-debs.sh [trixie|forky]      Needs Docker.
+#   trixie = Debian 13 (the default), forky = Debian 14, which was still changing in December 2026
+# Output: dist/scarlet-camera-desktop-<version>-<release>.tar.gz
 set -euo pipefail; export LC_ALL=C
 top=$(cd "$(dirname "$0")/.." && pwd)
-debian=1.4.2-1 ours=1.4.2-1+scarlet1 desktop=1.1
+release=${1:-trixie} desktop=1.2
+# version, containers, then the files needed: sha256, address, file name
+case $release in
+  trixie) debian=1.4.2-1 images="libcamera pipewire" sources="
+2c9fd6e1c5507a5fd063ea97ae5b2d4a28910a4c8a5a6d97923cc5ab5204fd81 https://deb.debian.org/debian/pool/main/p/pipewire/pipewire_1.4.2-1.debian.tar.xz pipewire_1.4.2-1.debian.tar.xz
+aa9098001e1bc2f7742140727e19bcd57812b686840923afda2be6c227b88bf0 https://deb.debian.org/debian/pool/main/p/pipewire/pipewire_1.4.2.orig.tar.bz2 pipewire_1.4.2.orig.tar.bz2
+ea924c5c3fd5a194bd574875c2fb48aeccdc1de7184caf2331a90bf60d991c87 https://deb.debian.org/debian/pool/main/p/pipewire/libspa-0.2-libcamera_1.4.2-1_arm64.deb libspa-0.2-libcamera_1.4.2-1_arm64.deb" ;;
+  forky) debian=1.6.12-1+b2 images=forky sources="
+a18dc050fca9440ea3b437d888e1a89c06516b90a398a1ad22fefbe66c3c7e7a https://snapshot.debian.org/file/b2a83f7832bdb5dc0f9d8a34c03b17e06fff316e pipewire_1.6.12-1.debian.tar.xz
+e6d93bbed347c5e341992cc1066b02fddd47965f9ccf121b52b718f2c31df0ad https://snapshot.debian.org/file/8c567c19f05866a918af6215afb09b1bc26dcd09 pipewire_1.6.12.orig.tar.gz
+e3cd0dcc5b5e0b8e9de93c1bd3df90cf714f48d03c66fb1e53c9fc5bf7791ed0 https://snapshot.debian.org/file/819a9601202135ec8ca0eb7dec400ca07becc4a6 libspa-0.2-libcamera_1.6.12-1+b2_arm64.deb" ;;
+  *) sed -n '2,7p' "$0"; exit 1 ;;
+esac
+ours=$debian+scarlet2 upstream=${debian%-*}
 
 if [ "${IN_CONTAINER:-}" != yes ]; then
   mkdir -p "$top/build/dl" "$top/dist"; cd "$top/build/dl"
-  url=https://deb.debian.org/debian/pool/main/p/pipewire
-  # Checksums of Debian's packages, trixie, December 2026
-  while read -r sum file; do
-    [ -f "$file" ] || curl -fsSL -o "$file" "$url/$file"
+  while read -r sum url file; do
+    [ -n "$sum" ] || continue
+    [ -f "$file" ] || curl -fsSL -o "$file" "$url"
     echo "$sum  $file" | sha256sum -c --quiet -
-  done <<SUMS
-aa9098001e1bc2f7742140727e19bcd57812b686840923afda2be6c227b88bf0 pipewire_1.4.2.orig.tar.bz2
-ea924c5c3fd5a194bd574875c2fb48aeccdc1de7184caf2331a90bf60d991c87 libspa-0.2-libcamera_1.4.2-1_arm64.deb
-SUMS
-  for i in libcamera pipewire; do
+  done <<< "$sources"
+  for i in $images; do
     docker image inspect scarlet-$i >/dev/null 2>&1 || docker build -t scarlet-$i -f "$top/docker/Dockerfile.$i" "$top/docker"
   done
   exec docker run --rm -u "$(id -u):$(id -g)" -e IN_CONTAINER=yes -e HOME=/tmp -v "$top":/work \
-    scarlet-pipewire /work/scripts/build-desktop-debs.sh
+    scarlet-${images##* } /work/scripts/build-desktop-debs.sh $release
 fi
 
 # ---- inside the container ----
-log=$top/build/log-desktop-debs.txt out=/tmp/out/scarlet-camera-desktop-$desktop
+log=$top/build/log-desktop-debs-$release.txt out=/tmp/out/scarlet-camera-desktop-$desktop-$release
 mkdir -p /tmp/src $out; cd /tmp/src
-tar -xjf "$top/build/dl/pipewire_1.4.2.orig.tar.bz2" --strip-components=1
-patch -p1 < "$top/patches/pipewire-1.4.2-libcamera-follow-device-rotation.patch"
+tar -xf "$top"/build/dl/pipewire_$upstream.orig.tar.* --strip-components=1
+# Debian's own patches first; one of them fixes a security problem
+tar -xf "$top/build/dl/pipewire_$upstream-1.debian.tar.xz"
+while read -r p; do case $p in ''|'#'*) ;; *) patch -s -p1 < "debian/patches/${p%% *}" ;; esac; done < debian/patches/series
+"$top/patches/pipewire/apply.sh" .
 cat > /tmp/cross.ini <<INI
 [binaries]
 c = 'aarch64-linux-gnu-gcc'
@@ -70,7 +83,7 @@ Architecture: all
 Maintainer: Local build <root@localhost>
 Section: video
 Priority: optional
-Depends: python3-gi, gir1.2-glib-2.0, iio-sensor-proxy, pipewire, wireplumber, libspa-0.2-libcamera (>= $ours), xdg-desktop-portal
+Depends: python3-gi, gir1.2-glib-2.0, iio-sensor-proxy, pipewire, wireplumber, libspa-0.2-libcamera, xdg-desktop-portal
 Description: Desktop settings for the cameras of ChromeOS gru-scarlet tablets
  Turns on PipeWire cameras in Firefox ESR and Chromium, avoids a crash when
  camera apps save a photo, and keeps camera pictures upright however the tablet is held, using its orientation sensor.
