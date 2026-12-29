@@ -70,8 +70,10 @@ Test tablet: ASUS Chromebook Tablet CT100 (HWID `DUMO`, scarlet sku0), kernel 6.
 - [ ] PipeWire: offer the rotation idea in their open issue
   [#5130](https://gitlab.freedesktop.org/pipewire/pipewire/-/issues/5130) before sending code. The patch here reads a private
   file for every frame, which is fine for one tablet but not an interface for everyone. Ask first how they would like to
-  receive the rotation (for example as a property of the camera node), and whether they accept AI-assisted code: their README
-  says nothing about it. Watch the direction of the tag: their documentation says counter-clockwise, all apps use clockwise
+  receive the rotation (for example as a property of the camera node). Their rules
+  ([AGENTS.md](https://gitlab.freedesktop.org/pipewire/pipewire/-/blob/master/AGENTS.md)) allow AI-written commits, but a
+  person must understand them, open the merge request, and write every issue text, comment and reply without AI. They do not
+  want "Co-authored-by" lines. The patch here is for 1.4.2 and has to be redone for their current code. Watch the direction of the tag: their documentation says counter-clockwise, all apps use clockwise
   ([#5594](https://gitlab.freedesktop.org/pipewire/pipewire/-/issues/5594)).
 - [ ] Better colours: measure lens shading and colour profiles for both sensors with libcamera's tuning tool
 - [ ] Publish the archives in `dist/` as a release
