@@ -51,8 +51,11 @@ got=$(make -s kernelrelease)
 # These kernels use no symbol versions, so unresolved symbols are only warnings here;
 # the install script checks them against the running kernel.
 cp -r "$top/modules/scarlet_camera_props" /tmp/props
+# Newer kernels (7.3) have a helper module for image processors. Bring it along if the kernel was built without it.
+helper=()
+if grep -q '^CONFIG_V4L2_ISP=m' .config && ! grep -q '^CONFIG_V4L2_ISP=' before; then helper=(drivers/media/v4l2-core); fi
 pids=()
-for d in drivers/media/platform/rockchip/rkisp1 drivers/phy/rockchip drivers/media/i2c /tmp/props; do
+for d in drivers/media/platform/rockchip/rkisp1 drivers/phy/rockchip drivers/media/i2c /tmp/props "${helper[@]}"; do
   make -j4 KBUILD_MODPOST_WARN=1 M=$d modules > "$work/log-$(basename $d).txt" 2>&1 & pids+=($!)
 done
 for p in "${pids[@]}"; do wait "$p" || { grep -h -A5 'error' "$work"/log-*.txt; exit 1; }; done
@@ -60,8 +63,11 @@ grep -h -B1 -A6 'ov5695.c.*warning\|scarlet_camera_props.c.*warning' "$work"/log
 out=/tmp/out/scarlet-camera-modules-$kver; mkdir -p $out
 cp drivers/media/platform/rockchip/rkisp1/rockchip-isp1.ko drivers/phy/rockchip/phy-rockchip-dphy-rx0.ko \
    drivers/media/i2c/ov5695.ko drivers/media/i2c/ov2685.ko /tmp/props/scarlet_camera_props.ko $out/
+[ ${#helper[@]} = 0 ] || cp drivers/media/v4l2-core/v4l2-isp.ko $out/
 for m in $out/*.ko; do aarch64-linux-gnu-strip --strip-debug "$m"; done
-aarch64-linux-gnu-nm -u $out/*.ko | awk '$1 == "U" { print $2 }' | sort -u > $out/needed-symbols.txt
+# What the kernel itself has to provide: everything needed, except what these modules give each other
+aarch64-linux-gnu-nm $out/*.ko | sed -n 's/.* __ksymtab_//p' | sort -u > /tmp/own-symbols
+aarch64-linux-gnu-nm -u $out/*.ko | awk '$1 == "U" { print $2 }' | sort -u | comm -23 - /tmp/own-symbols > $out/needed-symbols.txt
 echo "$kver" > $out/kernel-release
 cp "$top/tablet/scarlet-camera.conf" "$top/tablet/install.sh" "$top/LICENSE" $out/
 tar -C /tmp/out -czf "$top/dist/scarlet-camera-modules-$kver.tar.gz" "$(basename $out)"

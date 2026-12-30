@@ -133,8 +133,9 @@ after the lowest values were set by hand, and after six streams that were stoppe
 - [ ] Recording videos in Snapshot
 - [ ] A real video call
 - [ ] Wayland desktops other than GNOME, and camera apps on Wayland
-- [ ] Modules on 6.18.66-stb-cbg+ (they build, and all symbols they need exist in that kernel)
-- [ ] The add-on `ov2685` drivers with patch 0006 for 6.12.12, 6.18.26 and 6.18.66 on a tablet (tested with 6.18.71 only; the other
+- [ ] Modules on 6.12.42, 6.18.34, 6.18.66 and 7.3.7-stb-cbg+, and the separate ones for 6.18.71 (they build; checked against the released
+  kernels: all symbols they need exist, and version text and module structure size match)
+- [ ] The add-on `ov2685` drivers with patch 0006 for 6.12.12 and 6.18.26 on a tablet (tested with 6.18.71 only; the other
   four drivers in these archives are the same files as in the first release)
 - [ ] `install.sh` on a tablet that needs the add-on drivers (tested on the ASUS with drivers in the kernel, the rest in containers)
 - [ ] The device tree patch on a scarlet with the `inx` panel, sku 2, 4 or 6 (it compiles; `dumo` and `kd` are tested)

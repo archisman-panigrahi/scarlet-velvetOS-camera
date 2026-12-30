@@ -45,8 +45,20 @@ After a **kernel update**, run the same command again.
 | Patched camera plugin for PipeWire, and `vt-camera-desktop` | Keeps the picture upright when you turn the tablet, and lets Firefox and Chromium use the cameras. The rest of PipeWire stays as it is. |
 | Snapshot | A camera app. |
 
-There are ready-made drivers for the kernels **6.12.12-stb-cbg+**, **6.18.26-stb-cbg+** and **6.18.66-stb-cbg+** (`uname -r` shows
-yours; the last one has not been tried on a tablet yet). For another kernel the script stops without changing anything; then [build the drivers yourself](#build-the-files-yourself).
+There are ready-made drivers for these kernels (`uname -r` shows yours):
+
+| Kernel | Drivers tested on a tablet |
+|---|---|
+| 6.12.12-stb-cbg+ | Yes, on the ASUS (front camera driver changed since) |
+| 6.12.42-stb-cbg+ | No |
+| 6.18.26-stb-cbg+ | Yes, on the Acer (front camera driver changed since) |
+| 6.18.34-stb-cbg+ | No |
+| 6.18.66-stb-cbg+ | No |
+| 6.18.71-stb-cbg and 6.18.71-stb-cbg+, for a kernel you compiled with velvetOS's settings | Yes, on both, but built into the kernel's own files |
+| 7.3.7-stb-cbg+ | No |
+
+"No" means that they were only checked against the released kernel on a PC. If you try one, please report how it went. For any
+other kernel the script stops without changing anything; then [build the drivers yourself](#build-the-files-yourself).
 
 On Debian 13 the script also [holds](#after-an-update) the patched packages, so that `apt upgrade` does not replace them.
 
