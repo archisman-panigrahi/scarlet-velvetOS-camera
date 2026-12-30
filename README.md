@@ -5,10 +5,13 @@ This makes the front and rear cameras work on the two RK3399 Chromebook tablets 
 | Tablet | Code name | Status |
 |---|---|---|
 | ASUS Chromebook Tablet CT100 | dumo | Both cameras work, confirmed in daily use: Snapshot, photos, Firefox, Chromium, turning the tablet, reboot. |
-| Acer Chromebook Tab 10 | dru, scarlet | Both cameras work, also after a reboot: Firefox, photos, all four positions (simulated). A look at turning and photos by eye is still to come. |
+| Acer Chromebook Tab 10 | dru, scarlet | Both cameras work, also after a reboot: upright in Snapshot, Firefox, photos, all four positions (simulated). Turning by hand is still to be tried. |
 
 You do **not** need a new kernel and nothing is flashed. You add five small driver files to the kernel you
 already have, and install a patched `libcamera`.
+
+A velvetOS kernel built with the [changes for maintainers](#for-velvetos-maintainers) needs no driver files. If
+`modinfo -n ov5695` prints a path with `/kernel/` in it, skip step 1 of the installation.
 
 The same set of patches works for Debian 13 and 14. The finished packages are different for each, because every Debian version
 has its own libcamera and PipeWire.
@@ -125,9 +128,9 @@ This takes effect immediately, also during a video call, and is remembered. Ever
 
 - **New kernel:** the driver files fit exactly one kernel version. Build and install the archive for the new one.
 - **New libcamera or PipeWire from Debian:** `apt upgrade` replaces the patched packages when Debian publishes a newer version. The rear
-  camera or the rotation then stops working until you install rebuilt packages. This is unlikely on Debian 13 and common on Debian 14.
-  To keep the patched packages for now, run
-  `sudo apt-mark hold libcamera-ipa libspa-0.2-libcamera`, and `unhold` later. While they are held, `apt` may refuse to update
+  camera or the rotation then stops working until you install rebuilt packages. This is common on Debian 14. On Debian 13 it happens at
+  the next `apt upgrade` if `trixie-backports` is enabled, as it is in velvetOS images. To keep the patched packages, run
+  `sudo apt-mark hold libcamera-ipa libcamera-tools libcamera-v4l2 gstreamer1.0-libcamera libspa-0.2-libcamera`, and `unhold` later. While they are held, `apt` may refuse to update
   packages that depend on newer versions.
 
 ## If something does not work
@@ -142,6 +145,7 @@ This takes effect immediately, also during a video call, and is remembered. Ever
 | The camera app closes when you take a photo | Log out and back in. `echo $GST_PLUGIN_FEATURE_RANK` must contain `v4l2jpegenc:NONE`. |
 | The picture does not turn with the tablet | `scarlet-camera-rotation status` must say that it is on, and `pgrep -f scarlet-camera-rotation` must print a number. If not, log out and back in. |
 | The rear picture is upside down | `lsmod \| grep scarlet_camera_props` must print a line. If not, reinstall the drivers and reboot. |
+| The front picture stays very dark, also in good light | Restart the tablet. Drivers built with kernel patch 0006 do not have this problem. |
 | Short green lines in the picture | The drivers are from before 29 December 2026. Install the current ones and reboot. |
 | libcamera prints warnings such as "sensor kernel driver needs to be fixed" | Harmless. |
 
@@ -207,7 +211,8 @@ If the camera app closes when you take a photo, set `GST_PLUGIN_FEATURE_RANK=v4l
 hardware JPEG encoder crashes GStreamer when it saves a photo. Debian 14 does not have this problem.
 
 The [kernel patches](patches/linux) are optional but recommended: they turn the rear picture the right way up, label
-front and rear, fix auto exposure at small sizes, and remove short green lines that some picture sizes have. They apply to Linux 6.12, 6.18 and 7.3.
+front and rear, fix auto exposure at small sizes, remove short green lines that some picture sizes have, and keep the front picture from getting
+stuck dark. They apply to Linux 6.12, 6.18 and 7.3.
 
 On **postmarketOS / Nura** the kernel part already worked in
 [this report](https://gitlab.postmarketos.org/postmarketOS/pmaports/-/issues/2214), so mainly the libcamera patch is
@@ -220,7 +225,8 @@ patches from here.
 [linux-mainline-and-mali-generic-stable-kernel](https://github.com/hexdump0815/linux-mainline-and-mali-generic-stable-kernel).
 The kernel patches apply to 6.18.71 together with the patches in `readme.cbg`, and to 7.3.7. Only the scarlet tablets use these
 drivers; kevin and bob do not.
-With the [kernel patches](patches/linux) added as well, users would only need the libcamera and desktop packages.
+With the [kernel patches](patches/linux) added as well, users only need the libcamera and desktop packages. This was tested on
+both tablets with 6.18.71-stb-cbg, built with the steps in `readme.cbg`.
 
 ## What is in this repository
 

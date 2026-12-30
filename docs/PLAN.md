@@ -31,6 +31,11 @@ Test tablets, both with Xfce on X11 (the Acer later also with GNOME on Wayland):
   temporary file, which gave errors in the log, and the copy that ended first removed the rotation value of the other.
 - After replacing libcamera, `pipewire` has to be restarted as well as `wireplumber`: every build signs its modules with
   a new key, and the running service still holds the old one.
+- The kernel log sometimes shows "irq delay is too long, buffers might not be in sync" with a trace from `rkisp1_isp_isr`. It is
+  a check in the mainline driver for a camera interrupt that was answered late. Seen 7 times in five boots of the Acer and
+  once on the ASUS; the cameras kept running at 30 fps.
+- The touchscreen of the Acer used for testing is probably broken: `elants_i2c 3-0010: nothing at this address` at every boot checked
+  since 2026-12-13, before any camera work. The pen digitizer is found.
 - Firefox ESR and Chromium only look at V4L2 devices unless their PipeWire setting is on, and then report "no camera".
 - PipeWire puts a rotation tag on every frame. Firefox, Chromium and `gtk4paintablesink` (Snapshot) follow it, but the
   libcamera plugin only ever sent a fixed value. The patched plugin reads the value from
@@ -98,15 +103,55 @@ positions were not simulated again on the ASUS with it.
 | Speed with it: 2592x1944 rear, 1600x1200 front, three formats, 150 frames each | 30 fps, none dropped |
 | Firefox ESR in GNOME on Wayland | Both cameras, 30 fps; picture turns the right way in all four simulated positions |
 
+## Tested with kernel 6.18.71-stb-cbg on both tablets
+
+Built on 2026-12-29 with the lines of velvetOS's `readme.cbg` plus the four options and kernel patches 0001 to 0005, without any
+add-on modules. It is now the permanent kernel of both test tablets.
+
+| Test | Result |
+|---|---|
+| Start, Wi-Fi, sound and graphics devices compared with the old kernel | As before, no new errors caused by the kernel |
+| Drivers | All four come from the kernel; the helper module is not loaded |
+| Device tree patch | Works: location and rotation of both cameras are there without the helper module |
+| Both cameras, 1280x720 and full size | 30 fps |
+| Picture gaps, 10 sizes in I420 and NV12, both cameras | Clean |
+| Snapshot, tried by the tablets' owner | Both cameras work; judged upright on the Acer |
+
+## Front camera dark in every session (found 2026-12-29)
+
+The `ov2685` driver offers gain codes from 0, but 0x80 is a gain of 1x. libcamera starts every stream at the lowest gain. If the
+stream is closed within the first frames, the sensor keeps gain 0, and auto exposure never leaves it, because exposure times
+zero is zero. Reproduced on the ASUS by setting `analogue_gain` to 0. Setting it to any normal value frees it. The driver is the
+same in 6.12.12, so it is not new. Kernel patch 0006 starts the range at 0x80. Tested on the ASUS as a module: the camera recovers
+after the lowest values were set by hand, and after six streams that were stopped within 1 to 6 frames.
+
 ## Not tested yet
 
-- [ ] Acer: picture upright by eye, turning by hand, photo in Snapshot itself, Chromium
+- [ ] Acer: turning by hand, photo in Snapshot itself, Chromium
 - [ ] Recording videos in Snapshot
 - [ ] A real video call
 - [ ] Wayland desktops other than GNOME, and camera apps on Wayland
 - [ ] Modules on 6.18.66-stb-cbg+ (they build, and all symbols they need exist in that kernel)
-- [ ] The device tree patch on a tablet (it compiles for dumo, inx and kd; the helper module covers it until then)
+- [ ] The device tree patch on a scarlet with the `inx` panel, sku 2, 4 or 6 (it compiles; `dumo` and `kd` are tested)
 - [ ] The gain step 1/16 by measurement, and test patterns 2 to 4 of the rear sensor
+
+## Shipping libcamera and PipeWire changes with velvetOS
+
+- velvetOS has its own package repository, `repo.velvet-os.org`, built from https://gitlab.com/velvet-os/velvet-repo. Ready `.deb`
+  files go into `source/packages/other/prebuilt/` by merge request. It has one area for all Debian versions and all devices, and
+  the pin in imagebuilder does not match it, so apt gives it the normal priority 500 instead of 100. In September 2026
+  hexdump0815 was thinking about dropping it (velvet-os.github.io issue 37).
+- So packages with Debian's names must not go there: a Debian 14 `libcamera-ipa` would be offered to Debian 13 users of every device.
+- Better: one add-on package that replaces nothing. Tested on the ASUS (Debian 13) with temporary settings: our libcamera 0.4.0,
+  its rkisp1 module and our PipeWire plugin in a private folder, found through `SPA_PLUGIN_DIR` and `LIBCAMERA_IPA_MODULE_PATH`
+  in the PipeWire and WirePlumber services. Both cameras stream, no gaps, rotation works in Firefox. This build must not
+  be used on Debian 14: on the Acer (PipeWire 1.6.12, kernel 6.18.71) the whole tablet froze within seconds, twice out of two
+  tries, without any message in the kernel log. Eight restarts of PipeWire with the installed 0.8.0 packages just before were
+  fine. Debian 14 needs its own build. Why the kernel lets this freeze the machine, and whether 6.18.26 does too, is not known.
+- Adding only our module to Debian's own libcamera works on Debian 14, also with rotation. On Debian 13 it does not: libcamera 0.4.0
+  runs a module it did not sign in a separate process, PipeWire's service forbids that, and without that rule only the front camera
+  streamed.
+- imagebuilder can install extra packages for one system in `systems/<system>/postinstall-chroot.sh`; gru has no such file yet.
 
 ## Next steps
 
