@@ -1,0 +1,414 @@
+Follow the rotation tag of camera frames in PipeWire's V4L2 layer. Made for PipeWire 1.6.12, licence: MIT.
+Needs turn-frame.h next to pipewire-v4l2.c.
+
+--- a/pipewire-v4l2/src/pipewire-v4l2.c
++++ b/pipewire-v4l2/src/pipewire-v4l2.c
+@@ -37,6 +37,11 @@
+ #define DEFAULT_TIMEOUT	30
+ 
+ #define DEFAULT_DRIVER		"PipeWire"
++#include <poll.h>
++#include <sys/mman.h>
++#include <spa/buffer/meta.h>
++#include "turn-frame.h"
++
+ #define DEFAULT_CARD		"PipeWire Camera"
+ #define DEFAULT_BUS_INFO	"PipeWire"
+ 
+@@ -75,6 +80,14 @@
+ 	struct v4l2_buffer v4l2;
+ 	struct pw_buffer *buf;
+ 	uint32_t id;
++
++	/* for frames that are turned: the camera's memory, and ours that the program sees */
++	uint8_t *in;
++	void *in_map;
++	size_t in_size;
++	uint8_t *out;
++	size_t out_size;
++	int out_fd;
+ };
+ 
+ struct file {
+@@ -120,8 +133,14 @@
+ 
+ 	uint32_t last_fourcc;
+ 
++	uint8_t *tmp;			/* fast copy of the frame that is being turned */
++	size_t tmp_size;
++
+ 	unsigned int running:1;
+ 	unsigned int closed:1;
++	unsigned int turn:1;		/* frames are turned as their rotation tag asks */
++	unsigned int transposed:1;	/* the program sees width and height exchanged */
++	unsigned int ready:1;		/* set_fmt has connected the stream already */
+ 	int fd;
+ };
+ 
+@@ -268,8 +287,23 @@
+ 	return file;
+ }
+ 
++static void release_turned(struct buffer *buf)
++{
++	if (buf->in_map != NULL)
++		globals.old_fops.munmap(buf->in_map, buf->in_size);
++	if (buf->out != NULL) {
++		globals.old_fops.munmap(buf->out, buf->out_size);
++		globals.old_fops.close(buf->out_fd);
++	}
++	buf->in = NULL;
++	buf->in_map = NULL;
++	buf->out = NULL;
++}
++
+ static void free_file(struct file *file)
+ {
++	uint32_t i;
++
+ 	pw_log_info("file:%d", file->fd);
+ 
+ 	if (file->loop)
+@@ -294,6 +328,9 @@
+ 	if (file->loop)
+ 		pw_thread_loop_destroy(file->loop);
+ 
++	for (i = 0; i < MAX_BUFFERS; i++)
++		release_turned(&file->buffers[i]);
++	free(file->tmp);
+ 	pw_array_clear(&file->buffer_maps);
+ 	free(file);
+ }
+@@ -1279,6 +1316,110 @@
+ 	return 0;
+ }
+ 
++static bool can_turn(const struct v4l2_format *fmt, bool *interleaved)
++{
++	switch (fmt->fmt.pix.pixelformat) {
++	case V4L2_PIX_FMT_YUV420:
++	case V4L2_PIX_FMT_YVU420:
++		*interleaved = false;
++		break;
++	case V4L2_PIX_FMT_NV12:
++	case V4L2_PIX_FMT_NV21:
++		*interleaved = true;
++		break;
++	default:
++		return false;
++	}
++	return fmt->fmt.pix.width % 2 == 0 && fmt->fmt.pix.height % 2 == 0;
++}
++
++/* file->v4l2_format is what the camera delivers. This makes it what the program gets. */
++static void to_program_format(struct file *file, struct v4l2_format *fmt)
++{
++	bool interleaved;
++
++	if (!can_turn(fmt, &interleaved))
++		return;
++	if (file->transposed)
++		SPA_SWAP(fmt->fmt.pix.width, fmt->fmt.pix.height);
++	fmt->fmt.pix.bytesperline = fmt->fmt.pix.width;
++	fmt->fmt.pix.sizeimage = turn_frame_size(fmt->fmt.pix.width, fmt->fmt.pix.height);
++}
++
++static uint32_t rotation_tag(struct pw_buffer *b)
++{
++	struct spa_meta_videotransform *tag = spa_buffer_find_meta_data(b->buffer,
++			SPA_META_VideoTransform, sizeof(*tag));
++	return tag != NULL && tag->transform < 8 ? tag->transform : 0;
++}
++
++static bool prepare_turned(struct file *file, struct buffer *buf, struct spa_data *d)
++{
++	struct pw_map_range range;
++	size_t size = turn_frame_size(file->v4l2_format.fmt.pix.width, file->v4l2_format.fmt.pix.height);
++	void *p;
++
++	if (d->data != NULL) {
++		buf->in = d->data;
++	} else {
++		if (pw_map_range_init(&range, d->mapoffset, d->maxsize, sysconf(_SC_PAGESIZE)) < 0)
++			return false;
++		p = globals.old_fops.mmap(NULL, range.size, PROT_READ, MAP_SHARED, d->fd, range.offset);
++		if (p == MAP_FAILED)
++			return false;
++		buf->in_map = p;
++		buf->in_size = range.size;
++		buf->in = SPA_PTROFF(p, range.start, uint8_t);
++	}
++	if ((buf->out_fd = memfd_create("turned-frame", MFD_CLOEXEC)) < 0)
++		goto error;
++	if (ftruncate(buf->out_fd, size) < 0)
++		goto error_close;
++	p = globals.old_fops.mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, buf->out_fd, 0);
++	if (p == MAP_FAILED)
++		goto error_close;
++	buf->out = p;
++	buf->out_size = size;
++	return true;
++
++error_close:
++	globals.old_fops.close(buf->out_fd);
++error:
++	release_turned(buf);
++	return false;
++}
++
++/* Copy the camera's frame to the memory that the program sees, the right way up */
++static bool turn_buffer(struct file *file, struct buffer *buf, struct spa_data *d)
++{
++	const uint32_t w = file->v4l2_format.fmt.pix.width, h = file->v4l2_format.fmt.pix.height;
++	const uint32_t stride = d->chunk->stride > 0 ? (uint32_t)d->chunk->stride : w;
++	const uint32_t tag = rotation_tag(buf->buf);
++	const size_t size = turn_frame_size(stride, h);
++	const uint8_t *in = buf->in;
++	bool interleaved;
++
++	if (in == NULL || buf->out == NULL || stride < w || d->chunk->size == 0 ||
++	    (size_t)d->chunk->offset + size > d->maxsize || !can_turn(&file->v4l2_format, &interleaved))
++		return false;
++	in += d->chunk->offset;
++
++	if (tag != 0 || file->transposed) {
++		/* Camera memory is slow to read. In order and only once is the fastest way. */
++		if (file->tmp_size < size) {
++			free(file->tmp);
++			file->tmp = malloc(size);
++			file->tmp_size = file->tmp != NULL ? size : 0;
++			if (file->tmp == NULL)
++				return false;
++		}
++		memcpy(file->tmp, in, size);
++		in = file->tmp;
++	}
++	return turn_frame(buf->out, file->transposed ? h : w, file->transposed ? w : h,
++			in, stride, w, h, tag, interleaved);
++}
++
+ static void on_stream_param_changed(void *data, uint32_t id, const struct spa_pod *param)
+ {
+ 	struct file *file = data;
+@@ -1310,6 +1451,10 @@
+ 			SPA_PARAM_BUFFERS_stride,  SPA_POD_CHOICE_RANGE_Int(stride, 0, INT_MAX),
+ 			SPA_PARAM_BUFFERS_dataType, SPA_POD_CHOICE_FLAGS_Int((1<<SPA_DATA_MemFd)));
+ 
++	params[n_params++] = spa_pod_builder_add_object(&b,
++			SPA_TYPE_OBJECT_ParamMeta, SPA_PARAM_Meta,
++			SPA_PARAM_META_type, SPA_POD_Id(SPA_META_VideoTransform),
++			SPA_PARAM_META_size, SPA_POD_Int(sizeof(struct spa_meta_videotransform)));
+ 
+ 	pw_stream_update_params(file->stream, params, n_params);
+ 
+@@ -1343,7 +1488,17 @@
+ 	struct v4l2_buffer vb;
+ 	struct spa_data *d = &b->buffer->datas[0];
+ 
+-	file->size = d->maxsize;
++	bool interleaved;
++
++	if (id >= MAX_BUFFERS)
++		return;
++	release_turned(buf);
++	if (id == 0)
++		file->turn = can_turn(&file->v4l2_format, &interleaved) && prepare_turned(file, buf, d);
++	else if (file->turn)
++		prepare_turned(file, buf, d);
++	file->size = file->turn ? turn_frame_size(file->v4l2_format.fmt.pix.width,
++			file->v4l2_format.fmt.pix.height) : d->maxsize;
+ 
+ 	pw_log_info("file:%d: id:%d fd:%"PRIi64" size:%u offset:%u", file->fd,
+ 			id, d->fd, file->size, id * file->size);
+@@ -1367,6 +1522,9 @@
+ static void on_stream_remove_buffer(void *data, struct pw_buffer *b)
+ {
+ 	struct file *file = data;
++
++	if (b->user_data != NULL)
++		release_turned(b->user_data);
+ 	file->n_buffers--;
+ }
+ 
+@@ -1640,6 +1798,7 @@
+ 		}
+ 		*arg = file->v4l2_format = tmp;
+ 	}
++	to_program_format(file, arg);
+ 	res = 0;
+ exit_unlock:
+ 	pw_thread_loop_unlock(file->loop);
+@@ -1720,7 +1879,7 @@
+ 	return 0;
+ }
+ 
+-static int connect_stream(struct file *file)
++static int connect_stream(struct file *file, bool keep_running)
+ {
+ 	int res;
+ 	struct global *g = file->node;
+@@ -1797,11 +1956,54 @@
+ 		}
+ 	}
+ 	/* pause stream */
+-	res = pw_stream_set_active(file->stream, false);
++	res = keep_running ? 0 : pw_stream_set_active(file->stream, false);
+ exit:
+ 	return res;
+ }
+ 
++/*
++ * The first frame tells how the device is held. If that is upright, the program gets upright
++ * frames. The size cannot change later, so frames are fitted in when the device is turned.
++ * The stream stays connected for reqbufs, so that the camera does not start once more.
++ */
++static int find_rotation(struct file *file)
++{
++	struct pw_buffer *b;
++	struct pollfd pfd = { .fd = file->fd, .events = POLLIN };
++	uint64_t val;
++	bool found = false;
++	int res;
++
++	file->reqbufs = 4;
++	if ((res = connect_stream(file, true)) < 0) {
++		disconnect_stream(file);
++		/* Blocked: waiting again in reqbufs would not help. After other errors it tries once more. */
++		return res == -ETIMEDOUT ? -EBUSY : 0;
++	}
++	for (int i = 0; i < 200 && !found; i++) {
++		while ((b = pw_stream_dequeue_buffer(file->stream)) != NULL) {
++			file->transposed = rotation_tag(b) & 1;
++			found = true;
++			pw_stream_queue_buffer(file->stream, b);
++		}
++		if (!found) {
++			pw_thread_loop_unlock(file->loop);
++			usleep(10000);
++			pw_thread_loop_lock(file->loop);
++			if (file->stream == NULL || file->error < 0)
++				break;
++		}
++	}
++	pw_stream_set_active(file->stream, false);
++	while ((b = pw_stream_dequeue_buffer(file->stream)) != NULL)
++		pw_stream_queue_buffer(file->stream, b);
++	if (poll(&pfd, 1, 0) > 0)
++		spa_system_eventfd_read(file->l->system, file->fd, &val);
++	file->ready = true;
++	pw_log_info("file:%d found:%d transposed:%d", file->fd, found, file->transposed);
++	return 0;
++}
++
+ static int vidioc_s_fmt(struct file *file, struct v4l2_format *arg)
+ {
+ 	int res;
+@@ -1812,6 +2014,16 @@
+ 
+ 	file->v4l2_format = *arg;
+ 
++	if (file->reqbufs_fd == -1) {
++		bool interleaved;
++
++		file->transposed = false;
++		file->ready = false;
++		if (can_turn(arg, &interleaved) && (res = find_rotation(file)) < 0)
++			goto exit_unlock;
++	}
++	to_program_format(file, arg);
++
+ exit_unlock:
+ 	pw_thread_loop_unlock(file->loop);
+ 	return res;
+@@ -1960,6 +2172,16 @@
+ 
+ 	pw_thread_loop_lock(file->loop);
+ 
++	if (file->ready) {
++		file->ready = false;
++		if (arg->count > 0 && file->n_buffers > 0) {
++			arg->count = file->n_buffers;
++			file->reqbufs_fd = fd;
++			res = 0;
++			goto exit_done;
++		}
++		disconnect_stream(file);
++	}
+ 	if (file->n_buffers > 0 && file->reqbufs_fd != fd) {
+ 		pw_log_info("%u fd:%d != %d", file->n_buffers, file->reqbufs_fd, fd);
+ 		res = -EBUSY;
+@@ -1982,12 +2204,13 @@
+ 	} else {
+ 		file->reqbufs = arg->count;
+ 
+-		if ((res = connect_stream(file)) < 0)
++		if ((res = connect_stream(file, false)) < 0)
+ 			goto exit_unlock;
+ 
+ 		arg->count = file->n_buffers;
+ 		file->reqbufs_fd = fd;
+ 	}
++exit_done:
+ #ifdef V4L2_MEMORY_FLAG_NON_COHERENT
+ 	arg->flags = 0;
+ #endif
+@@ -2114,6 +2337,11 @@
+ 
+ 	buf->v4l2.field = V4L2_FIELD_NONE;
+ 	buf->v4l2.bytesused = d->chunk->size;
++	if (file->turn) {
++		if (!turn_buffer(file, buf, d))
++			SPA_FLAG_SET(buf->v4l2.flags, V4L2_BUF_FLAG_ERROR);
++		buf->v4l2.bytesused = file->size;
++	}
+ 	buf->v4l2.sequence = file->sequence++;
+ 	*arg = buf->v4l2;
+ 
+@@ -2567,7 +2795,26 @@
+ 		res = MAP_FAILED;
+ 		goto error_unlock;
+ 	}
++	if (id < 0 || id >= file->n_buffers) {
++		errno = EINVAL;
++		res = MAP_FAILED;
++		goto error_unlock;
++	}
+ 	buf = &file->buffers[id];
++	if (file->turn) {
++		if (buf->out == NULL) {
++			errno = ENOMEM;
++			res = MAP_FAILED;
++			goto error_unlock;
++		}
++		res = globals.old_fops.mmap(addr, length, prot, flags, buf->out_fd, 0);
++		if (res == MAP_FAILED)
++			goto error_unlock;
++		add_file_map(file, res);
++		add_buffer_map(file, res, id);
++		SPA_FLAG_SET(buf->v4l2.flags, V4L2_BUF_FLAG_MAPPED);
++		goto error_unlock;
++	}
+ 	data = &buf->buf->buffer->datas[0];
+ 
+         if (pw_map_range_init(&range, data->mapoffset, data->maxsize, 1024) < 0) {
+@@ -2620,12 +2867,16 @@
+ 		goto exit_unlock;
+ 	}
+ 	buf = &file->buffers[bmap->id];
+-	data = &buf->buf->buffer->datas[0];
+ 
+-	if (data->data == NULL)
++	if (file->turn) {
+ 		res = globals.old_fops.munmap(addr, length);
+-	else
+-		res = 0;
++	} else {
++		data = &buf->buf->buffer->datas[0];
++		if (data->data == NULL)
++			res = globals.old_fops.munmap(addr, length);
++		else
++			res = 0;
++	}
+ 
+ 	pw_log_info("addr:%p length:%zu -> %d (%s)", addr, length,
+ 			res, strerror(res < 0 ? errno : 0));
