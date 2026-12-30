@@ -134,6 +134,9 @@ after the lowest values were set by hand, and after six streams that were stoppe
 - [ ] A real video call
 - [ ] Wayland desktops other than GNOME, and camera apps on Wayland
 - [ ] Modules on 6.18.66-stb-cbg+ (they build, and all symbols they need exist in that kernel)
+- [ ] The add-on `ov2685` drivers with patch 0006 for 6.12.12, 6.18.26 and 6.18.66 on a tablet (tested with 6.18.71 only; the other
+  four drivers in these archives are the same files as in the first release)
+- [ ] `install.sh` on a tablet that needs the add-on drivers (tested on the ASUS with drivers in the kernel, the rest in containers)
 - [ ] The device tree patch on a scarlet with the `inx` panel, sku 2, 4 or 6 (it compiles; `dumo` and `kd` are tested)
 - [ ] The gain step 1/16 by measurement, and test patterns 2 to 4 of the rear sensor
 
@@ -157,14 +160,25 @@ after the lowest values were set by hand, and after six streams that were stoppe
   streamed.
 - imagebuilder can install extra packages for one system in `systems/<system>/postinstall-chroot.sh`; gru has no such file yet.
 
+## Making a release
+
+Build all archives with the scripts in `scripts/`, set `version` and the file names in `install.sh`, then upload the archives, `install.sh` and a
+`SHA256SUMS` of the archives under that version as tag. `SCARLET_CAMERA_FILES=file:///folder` makes `install.sh` use local files for tests.
+
 ## Next steps
 
-- [ ] Offer `patches/velvetos` and `patches/linux` to hexdump0815's kernel repository
-- [ ] Link the guide from imagebuilder's `systems/chromebook_gru/readme.md` and issue #391
+Sent to velvetOS on 2026-12-29, waiting for review:
+
+- Kernel: [linux-mainline-and-mali-generic-stable-kernel #23](https://github.com/hexdump0815/linux-mainline-and-mali-generic-stable-kernel/pull/23)
+- Packages for Debian 13: [velvet-repo !5](https://gitlab.com/velvet-os/velvet-repo/-/merge_requests/5)
+- Installing them in new gru images: [imagebuilder #472](https://github.com/velvet-os/imagebuilder/pull/472). Needs the other two first.
+
+Open:
+
+- [ ] Debian 14 package for the velvetOS repository, which needs the add-on design described above
 - [ ] PipeWire: propose the rotation change, see [sending-to-pipewire.md](sending-to-pipewire.md)
 - [ ] libcamera: rear camera support, see [sending-to-libcamera.md](sending-to-libcamera.md)
 - [ ] Better colours: measure lens shading and colour profiles for both sensors with libcamera's tuning tool
-- [ ] Publish the archives in `dist/` as a release
 
 Say in every submission that AI was used. libcamera and Nura/postmarketOS do not accept such contributions. For the kernel,
 a person has to review the patches and add their own Signed-off-by.

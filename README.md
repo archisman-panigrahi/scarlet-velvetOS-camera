@@ -7,11 +7,7 @@ This makes the front and rear cameras work on the two RK3399 Chromebook tablets 
 | ASUS Chromebook Tablet CT100 | dumo | Both cameras work, confirmed in daily use: Snapshot, photos, Firefox, Chromium, turning the tablet, reboot. |
 | Acer Chromebook Tab 10 | dru, scarlet | Both cameras work, also after a reboot: upright in Snapshot, Firefox, photos, all four positions (simulated). Turning by hand is still to be tried. |
 
-You do **not** need a new kernel and nothing is flashed. You add five small driver files to the kernel you
-already have, and install a patched `libcamera`.
-
-A velvetOS kernel built with the [changes for maintainers](#for-velvetos-maintainers) needs no driver files. If
-`modinfo -n ov5695` prints a path with `/kernel/` in it, skip step 1 of the installation.
+**[How to install](#how-to-install)**: one command and a restart. You do not need a new kernel and nothing is flashed.
 
 The same set of patches works for Debian 13 and 14. The finished packages are different for each, because every Debian version
 has its own libcamera and PipeWire.
@@ -20,85 +16,61 @@ has its own libcamera and PipeWire.
 |---|---|---|
 | libcamera | 0.4.0-7 | 0.8.0-4 |
 | PipeWire | 1.4.2-1 | 1.6.12-1+b2 |
-| Tested on | ASUS, kernel 6.12.12-stb-cbg+ | Acer, kernel 6.18.26-stb-cbg+ |
+| Tested on | ASUS, kernels 6.12.12-stb-cbg+ and 6.18.71-stb-cbg | Acer, kernels 6.18.26-stb-cbg+ and 6.18.71-stb-cbg |
 
 Both tests used Xfce on X11. Firefox was also tested in GNOME on Wayland on the Acer.
 
-## Is this for my tablet?
+## How to install
 
-Run this on the tablet:
+You need velvetOS with **Debian 13 or 14** on one of the two tablets above.
+
+**1.** Run this in a terminal **on the tablet**:
 
 ```bash
-grep -ao google,scarlet /proc/device-tree/compatible | head -1   # must print google,scarlet
-uname -r                                                         # your kernel, needed below
-cat /etc/debian_version                                          # 13.x, or forky/sid for Debian 14
+curl -fsSL https://github.com/archisman-panigrahi/scarlet-velvetOS-camera/releases/latest/download/install.sh | sudo bash
 ```
 
-### Other Chromebooks
+**2.** Restart the tablet.
 
-- **Laptops of the same RK3399 family (google-gru)** do not need this project. Linux describes these camera chips only
-  for the scarlet tablets; the laptops have no such entry.
-  - *Samsung Chromebook Plus (kevin):* the camera is
-    [listed as working](https://wiki.nura.eco/wiki/Samsung_Chromebook_Plus_(google-kevin)) with mainline Linux.
-  - *ASUS Chromebook Flip C101PA (bob):* most likely an ordinary USB camera too, which velvetOS kernels already support,
-    but we found no test report. If you own one, please run `lsusb` and `cam -l` or open a camera app, and report.
-- **Lenovo Duet (krane)** has a different chip: see [mt8183-isp50-port](https://github.com/Tinnci/mt8183-isp50-port).
+**3.** Open **Snapshot** (called "Camera" in some menus). It can switch between the front and rear camera.
 
-## Install
+After a **kernel update**, run the same command again.
 
-You need three archives:
+### What the command installs
 
-- `scarlet-camera-modules-<your kernel>.tar.gz`
-- for Debian 13: `libcamera-debs-0.4.0-7+scarlet2.tar.gz` and `vt-camera-desktop-1.4-trixie.tar.gz`
-- for Debian 14: `libcamera-debs-0.8.0-4+scarlet1.tar.gz` and `vt-camera-desktop-1.4-forky.tar.gz`
+| Part | Why |
+|---|---|
+| Camera drivers | velvetOS kernels leave them out. They are added to the kernel you have; the kernel is not replaced. Skipped if your kernel already has them. |
+| Patched libcamera | Without the patch, the rear camera is not found. |
+| Patched camera plugin for PipeWire, and `vt-camera-desktop` | Keeps the picture upright when you turn the tablet, and lets Firefox and Chromium use the cameras. The rest of PipeWire stays as it is. |
+| Snapshot | A camera app. |
 
-If this project's Releases page does not have them for your kernel, [build them](#build-the-files-yourself) first.
+There are ready-made drivers for the kernels **6.12.12-stb-cbg+**, **6.18.26-stb-cbg+** and **6.18.66-stb-cbg+** (`uname -r` shows
+yours; the last one has not been tried on a tablet yet). For another kernel the script stops without changing anything; then [build the drivers yourself](#build-the-files-yourself).
 
-Copy them to the tablet, then run the steps below there.
+On Debian 13 the script also [holds](#after-an-update) the patched packages, so that `apt upgrade` does not replace them.
 
-**On Debian 14, update first:** `sudo apt update && sudo apt upgrade`. It changes almost daily, so check that your versions still match
-the table above: `apt policy libcamera-ipa libspa-0.2-libcamera`. If they are newer, these packages no longer fit.
+To read the [script](install.sh) before you run it, download it with
+`curl -fsSLO https://github.com/archisman-panigrahi/scarlet-velvetOS-camera/releases/latest/download/install.sh`, then start it with `sudo bash install.sh`.
 
-**1. The drivers**
+### Install by hand
+
+Use this for files you built yourself. Otherwise the command above does the same. Copy the three archives for your
+kernel and Debian version to the tablet, from the [Releases page](https://github.com/archisman-panigrahi/scarlet-velvetOS-camera/releases/latest) or from `dist/`:
 
 ```bash
+# Drivers. Skip this if "/usr/sbin/modinfo -n ov5695" prints a path with /kernel/ in it.
 tar -xzf scarlet-camera-modules-*.tar.gz
-cd scarlet-camera-modules-*/
-sudo ./install.sh
-sudo modprobe -a phy-rockchip-dphy-rx0 ov5695 ov2685 rockchip-isp1
-cd ..
-```
+sudo ./scarlet-camera-modules-*/install.sh
 
-The script refuses to install if the files do not match your kernel. From the next boot on, the cameras should
-load by themselves.
-
-**2. libcamera, desktop settings and a camera app**
-
-```bash
+# libcamera, PipeWire plugin, desktop settings and a camera app
 tar -xzf libcamera-debs-*.tar.gz
 tar -xzf vt-camera-desktop-*.tar.gz
 sudo apt update
 sudo apt install ./libcamera-debs-*/*.deb ./vt-camera-desktop-*/*.deb gnome-snapshot
 ```
 
-Then **restart the tablet**. Until then PipeWire keeps using the old libcamera and apps may find no camera. Logging out is not always
-enough, because PipeWire keeps running while another session of the same user is open, for example over SSH.
-
-**3. Try it**
-
-```bash
-cam -l
-```
-
-should end with
-
-```
-Available cameras:
-1: Internal front camera (/base/i2c@ff160000/camera@3c)
-2: Internal back camera (/base/i2c@ff160000/camera@36)
-```
-
-Now open **Snapshot** (called "Camera" in some menus). It can switch between the two cameras.
+Then restart the tablet. `cam -l` should list a front and a back camera.
 
 ### Browsers
 
@@ -130,26 +102,47 @@ mounted. If pictures are turned the wrong way there, switch it off and report th
 
 ## After an update
 
-- **New kernel:** the driver files fit exactly one kernel version. Build and install the archive for the new one.
-- **New libcamera or PipeWire from Debian:** `apt upgrade` replaces the patched packages when Debian publishes a newer version. The rear
-  camera or the rotation then stops working until you install rebuilt packages. This is common on Debian 14. On Debian 13 it happens at
-  the next `apt upgrade` if `trixie-backports` is enabled, as it is in velvetOS images. To keep the patched packages, run
-  `sudo apt-mark hold libcamera-ipa libcamera-tools libcamera-v4l2 gstreamer1.0-libcamera libspa-0.2-libcamera`, and `unhold` later. While they are held, `apt` may refuse to update
-  packages that depend on newer versions.
+- **New kernel:** the drivers fit exactly one kernel version. Run the [install command](#how-to-install) again.
+- **Debian 13:** the install command holds the patched packages (`apt-mark hold`), because `apt upgrade` would otherwise replace them
+  with a newer libcamera from `trixie-backports`, which velvetOS images have enabled. If you installed by hand, do it yourself:
+  `sudo apt-mark hold libcamera0.4 libcamera-ipa libcamera-tools libcamera-v4l2 gstreamer1.0-libcamera libspa-0.2-libcamera`
+- **Debian 14** still changes almost daily, so nothing is held there. When Debian publishes a newer libcamera or PipeWire, `apt upgrade`
+  replaces the patched packages, and the rear camera or the rotation stops working until this project has new ones.
+
+## Is this for my device?
+
+Run this on the tablet:
+
+```bash
+grep -ao google,scarlet /proc/device-tree/compatible | head -1   # must print google,scarlet
+uname -r                                                         # your kernel, needed below
+cat /etc/debian_version                                          # 13.x, or forky/sid for Debian 14
+```
+
+### Other Chromebooks
+
+- **Laptops of the same RK3399 family (google-gru)** do not need this project. Linux describes these camera chips only
+  for the scarlet tablets; the laptops have no such entry.
+  - *Samsung Chromebook Plus (kevin):* the camera is
+    [listed as working](https://wiki.nura.eco/wiki/Samsung_Chromebook_Plus_(google-kevin)) with mainline Linux.
+  - *ASUS Chromebook Flip C101PA (bob):* most likely an ordinary USB camera too, which velvetOS kernels already support,
+    but we found no test report. If you own one, please run `lsusb` and `cam -l` or open a camera app, and report.
+- **Lenovo Duet (krane)** has a different chip: see [mt8183-isp50-port](https://github.com/Tinnci/mt8183-isp50-port).
 
 ## If something does not work
 
 | Problem | What to do |
 |---|---|
-| `install.sh` says the modules are for another kernel | Build them for the version that `uname -r` prints. |
-| `cam -l` shows no cameras | Run the `modprobe` line again, then `sudo dmesg \| grep -E 'ov5695\|ov2685\|rkisp1'`. You should see both sensors "Detected" and "registered rkisp1_mainpath". Your user must be in the `video` group (`groups`). |
+| The script finds no drivers for your kernel | [Build them](#build-the-files-yourself) for the version that `uname -r` prints. |
+| The script says the packages do not fit | On Debian 14, first run `sudo apt update && sudo apt upgrade`. If it still happens, Debian has newer versions than the [table above](#cameras-on-chromebook-tablets-with-velvetos-google-scarlet). |
+| `cam -l` shows no cameras | Run `sudo modprobe -a phy-rockchip-dphy-rx0 ov5695 ov2685 rockchip-isp1`, then `sudo dmesg \| grep -E 'ov5695\|ov2685\|rkisp1'`. You should see both sensors "Detected" and "registered rkisp1_mainpath". Your user must be in the `video` group (`groups`). |
 | Only the front camera is listed | Debian's own libcamera is installed. `dpkg -l libcamera0.4` must show `+scarlet`. |
 | `cam -l` is fine, but apps see no camera | Check that `libspa-0.2-libcamera` is installed, then run `systemctl --user restart pipewire wireplumber`, or reboot. |
 | A browser finds no camera | Close all its windows and start it again. `dpkg -l vt-camera-desktop` must show the package as installed (`ii`). |
 | The camera app closes when you take a photo | Log out and back in. `echo $GST_PLUGIN_FEATURE_RANK` must contain `v4l2jpegenc:NONE`. |
 | The picture does not turn with the tablet | `vt-camera-rotation status` must say that it is on, and `pgrep -f vt-camera-rotation` must print a number. If not, log out and back in. |
 | The rear picture is upside down | `lsmod \| grep scarlet_camera_props` must print a line. If not, reinstall the drivers and reboot. |
-| The front picture stays very dark, also in good light | Restart the tablet. Drivers built with kernel patch 0006 do not have this problem. |
+| The front picture stays very dark, also in good light | Restart the tablet. If it keeps happening, run the install command again: drivers from before release v1.4 have this problem. |
 | Short green lines in the picture | The drivers are from before 29 December 2026. Install the current ones and reboot. |
 | libcamera prints warnings such as "sensor kernel driver needs to be fixed" | Harmless. |
 
@@ -166,13 +159,10 @@ mounted. If pictures are turned the wrong way there, switch it off and report th
 ## Uninstall
 
 ```bash
-cd scarlet-camera-modules-*/ && sudo ./install.sh uninstall
-sudo apt purge vt-camera-desktop
-# Debian 13:
-sudo apt install --allow-downgrades libspa-0.2-libcamera=1.4.2-1 libcamera0.4=0.4.0-7 libcamera-ipa=0.4.0-7 libcamera-tools=0.4.0-7 \
-  libcamera-v4l2=0.4.0-7 gstreamer1.0-libcamera=0.4.0-7
-# Debian 14: the same command with the names and versions from "apt policy libcamera0.8 libspa-0.2-libcamera"
+curl -fsSL https://github.com/archisman-panigrahi/scarlet-velvetOS-camera/releases/latest/download/install.sh | sudo bash -s uninstall
 ```
+
+This removes the drivers and settings and brings back Debian's own packages. Snapshot stays. Restart the tablet afterwards.
 
 ## Build the files yourself
 
@@ -191,7 +181,7 @@ scripts/build-libcamera-debs.sh trixie    # Debian 13. For Debian 14, write "for
 scripts/build-desktop-debs.sh trixie
 ```
 
-The results are in `dist/`. This works for velvetOS kernels because they are plain kernel.org releases with a few
+The results are in `dist/`; see [Install by hand](#install-by-hand). This works for velvetOS kernels because they are plain kernel.org releases with a few
 unrelated patches, and do not enforce signed or versioned modules.
 
 ## Other operating systems
@@ -238,6 +228,7 @@ both tablets with 6.18.71-stb-cbg, built with the steps in `readme.cbg`.
 |---|---|
 | `patches/` | Changes to Linux, libcamera, PipeWire and the velvetOS kernel configuration |
 | `modules/` | A small helper that tells the drivers where each camera sits, for kernels without the device tree patch |
+| `install.sh` | The installer for the tablet |
 | `scripts/`, `docker/` | Build scripts for the PC |
 | `tablet/` | Files for the tablet: driver installer, browser and photo settings, rotation program |
 | `tools/` | Test programs used during development |
