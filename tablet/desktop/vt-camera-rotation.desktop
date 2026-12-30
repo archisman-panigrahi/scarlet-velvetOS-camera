@@ -2,5 +2,5 @@
 Type=Application
 Name=Camera rotation
 Comment=Keep camera pictures upright however the tablet is held
-Exec=/usr/bin/scarlet-camera-rotation run
+Exec=/usr/bin/vt-camera-rotation run
 NoDisplay=true

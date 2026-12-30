@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Build the two desktop packages (arm64):
 #   libspa-0.2-libcamera    PipeWire's camera plugin, patched to follow the way the tablet is held
-#   scarlet-camera-desktop  browser and photo settings, and the program that reads the orientation sensor
+#   vt-camera-desktop  browser and photo settings, and the program that reads the orientation sensor
 # usage: scripts/build-desktop-debs.sh [trixie|forky]      Needs Docker.
 #   trixie = Debian 13 (the default), forky = Debian 14, which was still changing in December 2026
-# Output: dist/scarlet-camera-desktop-<version>-<release>.tar.gz
+# Output: dist/vt-camera-desktop-<version>-<release>.tar.gz
 set -euo pipefail; export LC_ALL=C
 top=$(cd "$(dirname "$0")/.." && pwd)
-release=${1:-trixie} desktop=1.3
+release=${1:-trixie} desktop=1.4 maintainer="Archisman Panigrahi <apandada1@gmail.com>"
 # version, containers, then the files needed: sha256, address, file name
 case $release in
   trixie) debian=1.4.2-1 images="libcamera pipewire" sources="
@@ -21,7 +21,13 @@ e6d93bbed347c5e341992cc1066b02fddd47965f9ccf121b52b718f2c31df0ad https://snapsho
 e3cd0dcc5b5e0b8e9de93c1bd3df90cf714f48d03c66fb1e53c9fc5bf7791ed0 https://snapshot.debian.org/file/819a9601202135ec8ca0eb7dec400ca07becc4a6 libspa-0.2-libcamera_1.6.12-1+b2_arm64.deb" ;;
   *) sed -n '3,8p' "$0"; exit 1 ;;
 esac
-ours=$debian+scarlet2 upstream=${debian%-*}
+upstream=${debian%-*}
+case $release in
+  # Only for Debian 13 (libc 2.41). Its PipeWire may still get updates; the plugin fits all of 1.4.2.
+  trixie) ours=$debian+scarlet3 only="libc6 (>= 2.41~), libc6 (<< 2.42~), " modules="libspa-0.2-modules (>= $debian), libspa-0.2-modules (<< 1.4.3~)"
+    needs="libcamera-ipa (>= 0.4.0-7+scarlet), libspa-0.2-libcamera (>= $debian+scarlet)" ;;
+  *) ours=$debian+scarlet2 only= modules="libspa-0.2-modules (= $debian)" needs=libspa-0.2-libcamera ;;
+esac
 
 if [ "${IN_CONTAINER:-}" != yes ]; then
   mkdir -p "$top/build/dl" "$top/dist"; cd "$top/build/dl"
@@ -38,7 +44,7 @@ if [ "${IN_CONTAINER:-}" != yes ]; then
 fi
 
 # ---- inside the container ----
-log=$top/build/log-desktop-debs-$release.txt out=/tmp/out/scarlet-camera-desktop-$desktop-$release
+log=$top/build/log-desktop-debs-$release.txt out=/tmp/out/vt-camera-desktop-$desktop-$release
 mkdir -p /tmp/src $out; cd /tmp/src
 tar -xf "$top"/build/dl/pipewire_$upstream.orig.tar.* --strip-components=1
 # Debian's own patches first; one of them fixes a security problem
@@ -65,20 +71,22 @@ INI
 dpkg-deb -R "$top/build/dl/libspa-0.2-libcamera_${debian}_arm64.deb" /tmp/spa
 so=$(find /tmp/spa -name libspa-libcamera.so)
 aarch64-linux-gnu-strip --strip-unneeded -o "$so" b/spa/plugins/libcamera/libspa-libcamera.so
-sed -i "s/^Version: .*/Version: $ours/" /tmp/spa/DEBIAN/control
+sed -i "s/^Version: .*/Version: $ours/; s/^Maintainer: \(.*\)/Maintainer: $maintainer\nOriginal-Maintainer: \1/
+  s/^Depends: /Depends: $only/; s/libspa-0.2-modules (= [^)]*)/$modules/" /tmp/spa/DEBIAN/control
+grep -qF "$modules" /tmp/spa/DEBIAN/control || { echo "Unexpected dependencies in Debian's package."; exit 1; }
 ( cd /tmp/spa && find usr -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums )
 dpkg-deb --root-owner-group -b /tmp/spa "$out/libspa-0.2-libcamera_${ours}_arm64.deb" >/dev/null
 
 p=/tmp/desktop f=$top/tablet/desktop
-install -Dm755 $f/scarlet-camera-rotation $p/usr/bin/scarlet-camera-rotation
-install -Dm644 $f/scarlet-camera-rotation.desktop $p/etc/xdg/autostart/scarlet-camera-rotation.desktop
-install -Dm644 $f/firefox.js $p/etc/firefox-esr/scarlet-camera.js
-install -Dm644 $f/chromium $p/etc/chromium.d/scarlet-camera
-install -Dm644 $f/environment.conf $p/etc/environment.d/60-scarlet-camera.conf
-install -Dm644 $f/xsession $p/etc/X11/Xsession.d/60scarlet-camera
+install -Dm755 $f/vt-camera-rotation $p/usr/bin/vt-camera-rotation
+install -Dm644 $f/vt-camera-rotation.desktop $p/etc/xdg/autostart/vt-camera-rotation.desktop
+install -Dm644 $f/firefox.js $p/etc/firefox-esr/vt-camera.js
+install -Dm644 $f/chromium $p/etc/chromium.d/vt-camera
+install -Dm644 $f/environment.conf $p/etc/environment.d/60-vt-camera.conf
+install -Dm644 $f/xsession $p/etc/X11/Xsession.d/60vt-camera
 mkdir -p $p/DEBIAN
-install -d $p/usr/share/doc/scarlet-camera-desktop
-cat > $p/usr/share/doc/scarlet-camera-desktop/copyright <<'COPY'
+install -d $p/usr/share/doc/vt-camera-desktop
+cat > $p/usr/share/doc/vt-camera-desktop/copyright <<'COPY'
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 
 Files: *
@@ -88,18 +96,21 @@ License: GPL-2.0-or-later
  is in /usr/share/common-licenses/GPL-2.
 COPY
 cat > $p/DEBIAN/control <<CTL
-Package: scarlet-camera-desktop
+Package: vt-camera-desktop
 Version: $desktop
 Architecture: all
-Maintainer: Local build <root@localhost>
+Maintainer: $maintainer
 Section: video
 Priority: optional
-Depends: python3-gi, gir1.2-glib-2.0, iio-sensor-proxy, pipewire, wireplumber, libspa-0.2-libcamera, xdg-desktop-portal
-Description: Desktop settings for the cameras of ChromeOS gru-scarlet tablets
+Homepage: https://github.com/archisman-panigrahi/scarlet-velvetOS-camera
+Depends: ${only}python3-gi, gir1.2-glib-2.0, iio-sensor-proxy, pipewire, wireplumber, $needs, xdg-desktop-portal
+Conflicts: scarlet-camera-desktop
+Replaces: scarlet-camera-desktop
+Description: Desktop settings and picture rotation for tablet cameras
  Turns on PipeWire cameras in Firefox ESR and Chromium, avoids a crash when
- camera apps save a photo, and keeps camera pictures upright however the tablet is held, using its orientation sensor.
+ camera apps save a photo, and keeps camera pictures upright however the device is held, using its orientation sensor.
 CTL
 ( cd $p && find etc -type f | sed 's|^|/|' | sort > DEBIAN/conffiles && find usr etc -type f -print0 | sort -z | xargs -0 md5sum > DEBIAN/md5sums )
-dpkg-deb --root-owner-group -b $p "$out/scarlet-camera-desktop_${desktop}_all.deb" >/dev/null
+dpkg-deb --root-owner-group -b $p "$out/vt-camera-desktop_${desktop}_all.deb" >/dev/null
 tar -C /tmp/out -czf "$top/dist/$(basename $out).tar.gz" "$(basename $out)"
 echo "Done: dist/$(basename $out).tar.gz"

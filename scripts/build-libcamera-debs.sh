@@ -19,7 +19,9 @@ e1e1a9a0726cf7e446926ac849018a02f9b497951062e1982be761a039ce6271 https://deb.deb
 33a4fa55a2db34fb6ea82fb9b615a84d11cc37872c2f186649a896e78e868f86 https://snapshot.debian.org/file/1bee17c0f6728485ca5b891a7537ef72931fb262 libcamera_0.8.0-4.debian.tar.xz" ;;
   *) sed -n '3,6p' "$0"; exit 1 ;;
 esac
-ours=$debian+scarlet1
+# The Debian 13 packages refuse to install on any other release: its libc is 2.41, Debian 12 has 2.36 and Debian 14 has 2.44
+case $release in trixie) ours=$debian+scarlet2 only="libc6 (>= 2.41~), libc6 (<< 2.42~), " ;; *) ours=$debian+scarlet1 only= ;; esac
+maintainer="Archisman Panigrahi <apandada1@gmail.com>"
 
 if [ "${IN_CONTAINER:-}" != yes ]; then
   mkdir -p "$top/build/dl" "$top/dist"; cd "$top/build/dl"
@@ -42,17 +44,20 @@ cd src
 export QUILT_PATCHES=debian/patches
 quilt import -P add-ov5695-sensor-helper.patch "$top/patches/libcamera-ov5695-sensor-helper.patch"
 quilt push -a -q
-DEBFULLNAME="Local build" DEBEMAIL=root@localhost dch -b -v $ours -D $release --force-distribution \
-  "Local build: add OV5695 sensor helper (ChromeOS gru-scarlet rear camera)."
+DEBFULLNAME=${maintainer% <*} DEBEMAIL=$(expr "$maintainer" : ".*<\(.*\)>") dch -b -v $ours -D $release --force-distribution \
+  "Add OV5695 sensor helper (ChromeOS gru-scarlet rear camera). Not an official Debian package."
 # Leave out Python, Qt, documentation and the tests; the tablet needs none of them
 sed -i 's/-Dpycamera=enabled/-Dpycamera=disabled/; s/-Dqcam=\(enabled\|$(QCAM)\)/-Dqcam=disabled/; s/-Dtest=true/-Dtest=false/' debian/rules
 # Only what the tablets need: their own image processor and USB cameras
 [ $release = trixie ] || sed -i 's/-Dtest=false/-Dtest=false -Dpipelines=rkisp1,uvcvideo -Dipas=rkisp1/' debian/rules
 sed -i '/dh-sequence-python3/d' debian/control
-python3 - <<'PY'
-import re
+ONLY=$only MAINTAINER=$maintainer python3 - <<'PY'
+import os, re
 stanzas = re.split(r"\n\n+", open("debian/control").read().strip())
 keep = [s for s in stanzas if not re.search(r"^Package: (python3-libcamera|libcamera-doc|libcamera-qcam)$", s, re.M)]
+keep[0] = re.sub(r"^Maintainer: (.*)$", lambda m: f"Maintainer: {os.environ['MAINTAINER']}\nXSBC-Original-Maintainer: {m[1]}", keep[0], flags=re.M)
+if os.environ["ONLY"]:
+    keep[1:] = [re.sub(r"^Depends:\s*", "Depends: " + os.environ["ONLY"], s, flags=re.M) for s in keep[1:]]
 open("debian/control", "w").write("\n\n".join(keep) + "\n")
 PY
 sed -i '/lc-compliance/d' debian/*.install      # a test program that is not built here

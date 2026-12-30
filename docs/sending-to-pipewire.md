@@ -34,7 +34,7 @@ frame. It fits 1.4.2, 1.6.12 and the development version. For each frame it does
 2. For a front camera use 360 minus that value, because it looks the other way.
 3. Add it to the label the camera needs anyway, in steps of 90 degrees.
 
-The program [scarlet-camera-rotation](../tablet/desktop/scarlet-camera-rotation) writes the file, using `iio-sensor-proxy`.
+The program [vt-camera-rotation](../tablet/desktop/vt-camera-rotation) writes the file, using `iio-sensor-proxy`.
 
 ## Why it cannot go in as it is
 

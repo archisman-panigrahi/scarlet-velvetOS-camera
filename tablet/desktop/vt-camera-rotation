@@ -2,13 +2,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Turn camera pictures with the tablet, using its orientation sensor.
 
-usage: scarlet-camera-rotation on|off|status
+usage: vt-camera-rotation on|off|status
   on      pictures stay upright however the tablet is held (the default)
   off     pictures stay as they are in landscape
   status  show the setting
 
 The setting is kept for this user and takes effect immediately, also in apps
-that are using a camera. "scarlet-camera-rotation run" is the background
+that are using a camera. "vt-camera-rotation run" is the background
 program; it starts with the desktop.
 
 It writes 0, 90, 180 or 270 to $XDG_RUNTIME_DIR/camera-device-rotation: how far
@@ -16,7 +16,9 @@ the tablet is turned clockwise from landscape, the position in which the cameras
 are upright. PipeWire's camera plugin reads that file. Works on X11 and Wayland
 and does not depend on the screen rotation.
 """
+import glob
 import os
+import re
 import signal
 import sys
 
@@ -24,13 +26,37 @@ from gi.repository import Gio, GLib
 
 NAME, PATH = "net.hadess.SensorProxy", "/net/hadess/SensorProxy"
 
-# Which edge the sensor says is up -> clockwise turn from landscape.
-# "normal" is portrait on these tablets; landscape is "left-up".
-TURN = {"left-up": 0, "bottom-up": 90, "right-up": 180, "normal": 270}
+# Devices for which the guess in upright_position() is wrong: what the sensor says while the cameras are upright.
+# To add yours, find its name in /proc/device-tree/compatible, hold it so that its cameras are upright while
+# "monitor-sensor" runs, and add a line like "vendor,name": "right-up".
+UPRIGHT = {}
+
+# The sensor's positions, each a quarter turn clockwise from the one before
+POSITIONS = ("normal", "left-up", "bottom-up", "right-up")
 
 TARGET = os.path.join(GLib.get_user_runtime_dir(), "camera-device-rotation")
 # Rotation is off while this file exists
-OFF = os.path.join(GLib.get_user_config_dir(), "scarlet-camera", "rotation-off")
+OFF = os.path.join(GLib.get_user_config_dir(), "vt-camera", "rotation-off")
+
+
+def upright_position():
+    try:
+        with open("/proc/device-tree/compatible") as f:
+            names = f.read().split("\0")
+    except OSError:
+        names = []
+    for name in names:
+        if name in UPRIGHT:
+            return UPRIGHT[name]
+    # Cameras are normally upright in landscape. The sensor counts from the way the built-in screen is made,
+    # so "normal" is landscape, unless the screen is taller than wide.
+    for modes in glob.glob("/sys/class/drm/card*-*/modes"):
+        if any(kind in modes for kind in ("-DSI-", "-eDP-", "-LVDS-", "-DPI-")):
+            with open(modes) as f:
+                size = re.match(r"(\d+)x(\d+)", f.readline())
+            if size and int(size[2]) > int(size[1]):
+                return "left-up"
+    return "normal"
 
 
 def remove(path):
@@ -41,14 +67,16 @@ def remove(path):
 
 
 class Watcher:
-    def __init__(self):
+    def __init__(self, upright):
         self.bus = self.proxy = None
+        self.upright = POSITIONS.index(upright)
 
     def update(self, *_):
         value = self.proxy.get_cached_property("AccelerometerOrientation") if self.proxy else None
-        turn = TURN.get(value.unpack() if value else None)
-        if turn is None:       # lying flat, or no reading yet: keep the last value
+        position = value.unpack() if value else None
+        if position not in POSITIONS:       # lying flat, or no reading yet: keep the last value
             return
+        turn = (POSITIONS.index(position) - self.upright) % 4 * 90
         new = f"{TARGET}.{os.getpid()}"       # a second login session may run its own copy
         with open(new, "w") as f:
             f.write(f"{turn}\n")
@@ -109,7 +137,7 @@ class Watcher:
 
 command = sys.argv[1] if len(sys.argv) == 2 else ""
 if command == "run":
-    Watcher().run()
+    Watcher(upright_position()).run()
 elif command == "on":
     remove(OFF)
     print("Camera rotation is on.")

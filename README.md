@@ -49,8 +49,8 @@ cat /etc/debian_version                                          # 13.x, or fork
 You need three archives:
 
 - `scarlet-camera-modules-<your kernel>.tar.gz`
-- for Debian 13: `libcamera-debs-0.4.0-7+scarlet1.tar.gz` and `scarlet-camera-desktop-1.3-trixie.tar.gz`
-- for Debian 14: `libcamera-debs-0.8.0-4+scarlet1.tar.gz` and `scarlet-camera-desktop-1.3-forky.tar.gz`
+- for Debian 13: `libcamera-debs-0.4.0-7+scarlet2.tar.gz` and `vt-camera-desktop-1.4-trixie.tar.gz`
+- for Debian 14: `libcamera-debs-0.8.0-4+scarlet1.tar.gz` and `vt-camera-desktop-1.4-forky.tar.gz`
 
 If this project's Releases page does not have them for your kernel, [build them](#build-the-files-yourself) first.
 
@@ -76,12 +76,13 @@ load by themselves.
 
 ```bash
 tar -xzf libcamera-debs-*.tar.gz
-tar -xzf scarlet-camera-desktop-*.tar.gz
+tar -xzf vt-camera-desktop-*.tar.gz
 sudo apt update
-sudo apt install ./libcamera-debs-*/*.deb ./scarlet-camera-desktop-*/*.deb gnome-snapshot
+sudo apt install ./libcamera-debs-*/*.deb ./vt-camera-desktop-*/*.deb gnome-snapshot
 ```
 
-Then **log out and back in**, or reboot. Until then PipeWire keeps using the old libcamera and apps find no camera.
+Then **restart the tablet**. Until then PipeWire keeps using the old libcamera and apps may find no camera. Logging out is not always
+enough, because PipeWire keeps running while another session of the same user is open, for example over SSH.
 
 **3. Try it**
 
@@ -104,25 +105,28 @@ Now open **Snapshot** (called "Camera" in some menus). It can switch between the
 Firefox ESR and Chromium from Debian can use both cameras. Close the browser completely and start it again after the
 installation. Pick the front or back camera in the website's own settings; browsers start with the back camera.
 
-The `scarlet-camera-desktop` package switches on the setting that both browsers need. For other browsers, do it by hand:
+The `vt-camera-desktop` package switches on the setting that both browsers need. For other browsers, do it by hand:
 
 - **Firefox** from another source: set `media.webrtc.camera.allow-pipewire` to `true` in `about:config`.
 - **Chrome-like browsers:** enable `chrome://flags/#enable-webrtc-pipewire-camera`.
 
 ### Turning the tablet
 
-Pictures stay upright however you hold the tablet. A small program, `scarlet-camera-rotation`, reads the orientation
+Pictures stay upright however you hold the tablet. A small program, `vt-camera-rotation`, reads the orientation
 sensor. It starts with the desktop, works on X11 and Wayland, and does not care how or whether you rotate the screen.
 
 You can switch it off, for example when the tablet lies on a table and the picture turns at the wrong moment:
 
 ```bash
-scarlet-camera-rotation off      # pictures stay as they are in landscape
-scarlet-camera-rotation on       # the default
-scarlet-camera-rotation status
+vt-camera-rotation off      # pictures stay as they are in landscape
+vt-camera-rotation on       # the default
+vt-camera-rotation status
 ```
 
 This takes effect immediately, also during a video call, and is remembered. Every user of the tablet has their own setting.
+
+The program is not limited to the scarlet tablets. On other devices it guesses from the shape of the screen how the cameras are
+mounted. If pictures are turned the wrong way there, switch it off and report the device.
 
 ## After an update
 
@@ -139,11 +143,11 @@ This takes effect immediately, also during a video call, and is remembered. Ever
 |---|---|
 | `install.sh` says the modules are for another kernel | Build them for the version that `uname -r` prints. |
 | `cam -l` shows no cameras | Run the `modprobe` line again, then `sudo dmesg \| grep -E 'ov5695\|ov2685\|rkisp1'`. You should see both sensors "Detected" and "registered rkisp1_mainpath". Your user must be in the `video` group (`groups`). |
-| Only the front camera is listed | Debian's own libcamera is installed. `dpkg -l libcamera0.4` must show `+scarlet1`. |
+| Only the front camera is listed | Debian's own libcamera is installed. `dpkg -l libcamera0.4` must show `+scarlet`. |
 | `cam -l` is fine, but apps see no camera | Check that `libspa-0.2-libcamera` is installed, then run `systemctl --user restart pipewire wireplumber`, or reboot. |
-| A browser finds no camera | Close all its windows and start it again. `dpkg -l scarlet-camera-desktop` must show the package as installed (`ii`). |
+| A browser finds no camera | Close all its windows and start it again. `dpkg -l vt-camera-desktop` must show the package as installed (`ii`). |
 | The camera app closes when you take a photo | Log out and back in. `echo $GST_PLUGIN_FEATURE_RANK` must contain `v4l2jpegenc:NONE`. |
-| The picture does not turn with the tablet | `scarlet-camera-rotation status` must say that it is on, and `pgrep -f scarlet-camera-rotation` must print a number. If not, log out and back in. |
+| The picture does not turn with the tablet | `vt-camera-rotation status` must say that it is on, and `pgrep -f vt-camera-rotation` must print a number. If not, log out and back in. |
 | The rear picture is upside down | `lsmod \| grep scarlet_camera_props` must print a line. If not, reinstall the drivers and reboot. |
 | The front picture stays very dark, also in good light | Restart the tablet. Drivers built with kernel patch 0006 do not have this problem. |
 | Short green lines in the picture | The drivers are from before 29 December 2026. Install the current ones and reboot. |
@@ -163,7 +167,7 @@ This takes effect immediately, also during a video call, and is remembered. Ever
 
 ```bash
 cd scarlet-camera-modules-*/ && sudo ./install.sh uninstall
-sudo apt purge scarlet-camera-desktop
+sudo apt purge vt-camera-desktop
 # Debian 13:
 sudo apt install --allow-downgrades libspa-0.2-libcamera=1.4.2-1 libcamera0.4=0.4.0-7 libcamera-ipa=0.4.0-7 libcamera-tools=0.4.0-7 \
   libcamera-v4l2=0.4.0-7 gstreamer1.0-libcamera=0.4.0-7
@@ -204,7 +208,7 @@ The same three things are needed everywhere:
 
 Browsers need the settings described under [Browsers](#browsers). To keep pictures upright when the tablet is turned, add
 the [PipeWire change](patches/pipewire) with `patches/pipewire/apply.sh <source folder>` (PipeWire 1.4 to 1.6) and start
-[scarlet-camera-rotation](tablet/desktop/scarlet-camera-rotation) (argument `run`) together with the desktop; it needs `iio-sensor-proxy` and
+[vt-camera-rotation](tablet/desktop/vt-camera-rotation) (argument `run`) together with the desktop; it needs `iio-sensor-proxy` and
 Python's GObject bindings.
 
 If the camera app closes when you take a photo, set `GST_PLUGIN_FEATURE_RANK=v4l2jpegenc:NONE`: on Debian 13 the

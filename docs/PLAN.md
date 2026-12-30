@@ -27,7 +27,7 @@ Test tablets, both with Xfce on X11 (the Acer later also with GNOME on Wayland):
   frame, both cameras, also without PipeWire. The sensors' raw pictures are clean. Kernel patch 0005 sets the burst length to 16.
   With 32 some sizes still fail. With 16 only 1400x1050 and 854x480 keep a few gaps of 16 to 24 bytes, because their colour
   lines are not a multiple of 16 bytes long. `tools/check-picture-gaps.py` finds such gaps.
-- Two login sessions of the same user run two copies of `scarlet-camera-rotation`. Until desktop package 1.3 they shared one
+- Two login sessions of the same user run two copies of `vt-camera-rotation` (called `scarlet-camera-rotation` until version 1.3). Until desktop package 1.3 they shared one
   temporary file, which gave errors in the log, and the copy that ended first removed the rotation value of the other.
 - After replacing libcamera, `pipewire` has to be restarted as well as `wireplumber`: every build signs its modules with
   a new key, and the running service still holds the old one.
@@ -39,7 +39,7 @@ Test tablets, both with Xfce on X11 (the Acer later also with GNOME on Wayland):
 - Firefox ESR and Chromium only look at V4L2 devices unless their PipeWire setting is on, and then report "no camera".
 - PipeWire puts a rotation tag on every frame. Firefox, Chromium and `gtk4paintablesink` (Snapshot) follow it, but the
   libcamera plugin only ever sent a fixed value. The patched plugin reads the value from
-  `$XDG_RUNTIME_DIR/camera-device-rotation`, which `scarlet-camera-rotation` writes from the orientation sensor.
+  `$XDG_RUNTIME_DIR/camera-device-rotation`, which `vt-camera-rotation` writes from the orientation sensor.
 - The sensor calls landscape `left-up`, the same position as `xrandr --rotate left`. The front camera turns the other way.
 - `v4l2jpegenc ! jpegparse ! jifmux` crashes GStreamer 1.26.2 (Debian 13) even with a test picture, so it is not a camera
   problem. GStreamer 1.28.9 (Debian 14) does not crash.
@@ -50,7 +50,7 @@ Test tablets, both with Xfce on X11 (the Acer later also with GNOME on Wayland):
   another file, so `patches/pipewire/apply.sh` finds the right one and adds the call to the shared `device-rotation.hpp`.
 - libcamera 0.8 renamed `CameraLocationFront` to `LocationFront`; `device-rotation.hpp` handles both.
 - Debian 14 changes often. A newer libcamera or PipeWire there replaces the patched packages, which then have to be rebuilt.
-- Only one tablet position can be tested at a time: stop `scarlet-camera-rotation` before simulating others, or it writes the
+- Only one tablet position can be tested at a time: stop `vt-camera-rotation` before simulating others, or it writes the
   real position in between.
 - `vtinstall` copies the whole system to another disk and wipes that disk. It is not for installing kernels; those use
   `vtbuild`, `vttest` (one trial boot) and `vtflash`.
@@ -116,6 +116,8 @@ add-on modules. It is now the permanent kernel of both test tablets.
 | Both cameras, 1280x720 and full size | 30 fps |
 | Picture gaps, 10 sizes in I420 and NV12, both cameras | Clean |
 | Snapshot, tried by the tablets' owner | Both cameras work; judged upright on the Acer |
+| ASUS: libcamera 0.4.0-7+scarlet2, PipeWire plugin 1.4.2-1+scarlet3, `vt-camera-desktop` 1.4 | 30 fps, 6 combinations per camera clean, picture turns the right way in Firefox in all four simulated positions |
+| The same packages in a simulated velvetOS repository | Debian 13 installs them, Debian 14 refuses them and keeps its own |
 
 ## Front camera dark in every session (found 2026-12-29)
 
@@ -142,7 +144,9 @@ after the lowest values were set by hand, and after six streams that were stoppe
   the pin in imagebuilder does not match it, so apt gives it the normal priority 500 instead of 100. In September 2026
   hexdump0815 was thinking about dropping it (velvet-os.github.io issue 37).
 - So packages with Debian's names must not go there: a Debian 14 `libcamera-ipa` would be offered to Debian 13 users of every device.
-- Better: one add-on package that replaces nothing. Tested on the ASUS (Debian 13) with temporary settings: our libcamera 0.4.0,
+- Decided on 2026-12-29: patched packages with Debian's names, for Debian 13 only. They depend on libc 2.41, so no other release
+  can install them. Debian 14 would need the add-on package described next.
+- An add-on package that replaces nothing is possible. Tested on the ASUS (Debian 13) with temporary settings: our libcamera 0.4.0,
   its rkisp1 module and our PipeWire plugin in a private folder, found through `SPA_PLUGIN_DIR` and `LIBCAMERA_IPA_MODULE_PATH`
   in the PipeWire and WirePlumber services. Both cameras stream, no gaps, rotation works in Firefox. This build must not
   be used on Debian 14: on the Acer (PipeWire 1.6.12, kernel 6.18.71) the whole tablet froze within seconds, twice out of two
